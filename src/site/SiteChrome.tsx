@@ -11,13 +11,14 @@ import { Link } from 'react-router-dom'
 import { LangSwitch } from '../components/Layout'
 import { repo } from '../lib/repo'
 import type { LandingContent } from '../lib/types'
+import { resolveLanding } from './landing'
 
 /** Landing texts from the database, in the current language (falls back to Portuguese). */
 export function useLanding() {
   const { i18n } = useTranslation()
   const q = useQuery({ queryKey: ['site', 'landing'], queryFn: () => repo.getSiteContent('landing'), staleTime: 5 * 60_000 })
   const raw = q.data
-  const content: LandingContent | null = raw ? { ...raw, ...(i18n.language.startsWith('es') && raw.es ? raw.es : {}) } as LandingContent : null
+  const content = resolveLanding(raw, i18n.language)
   return { content, loading: q.isLoading }
 }
 

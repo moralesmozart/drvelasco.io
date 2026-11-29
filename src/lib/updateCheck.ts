@@ -5,7 +5,7 @@ declare const __BUILD_ID__: string
 
 /** Polls version.json; when a newer deploy is live, offers a one-click reload. */
 export function startUpdateCheck() {
-  if (!import.meta.env.PROD) return
+  if (!import.meta.env.PROD || window.self !== window.top) return
   let shown = false
   const check = async () => {
     if (shown || document.visibilityState !== 'visible') return

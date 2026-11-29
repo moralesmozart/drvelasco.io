@@ -18,6 +18,8 @@ import Profile from './pages/Profile'
 import Landing from './pages/Landing'
 const LegalPage = lazy(() => import('./pages/LegalPage'))
 const LegalEditor = lazy(() => import('./pages/LegalEditor'))
+const LandingEditor = lazy(() => import('./pages/LandingEditor'))
+const LandingPreview = lazy(() => import('./pages/LandingPreview'))
 import PublicForm from './pages/PublicForm'
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 10_000, refetchOnWindowFocus: true } } })
@@ -37,7 +39,7 @@ export default function App() {
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <HashRouter>
-          <NewCardAlerts />
+          {window.self === window.top && <NewCardAlerts />}
           <Routes>
             <Route path="/login" element={<Login />} />
             <Route path="/f/:slug" element={<PublicForm />} />
@@ -45,6 +47,8 @@ export default function App() {
             <Route path="/termos" element={<Suspense fallback={<Loading />}><LegalPage slug="termos" /></Suspense>} />
             <Route path="/privacidade" element={<Suspense fallback={<Loading />}><LegalPage slug="privacidade" /></Suspense>} />
             <Route path="/admin" element={<RequireAuth><Home /></RequireAuth>} />
+            <Route path="/admin/site" element={<RequireAuth><Suspense fallback={<Loading />}><LandingEditor /></Suspense></RequireAuth>} />
+            <Route path="/preview/landing" element={<Suspense fallback={<Loading />}><LandingPreview /></Suspense>} />
             <Route path="/admin/legal" element={<RequireAuth><Suspense fallback={<Loading />}><LegalEditor /></Suspense></RequireAuth>} />
             <Route path="/profile" element={<RequireAuth><Profile /></RequireAuth>} />
             <Route path="/pipe/:pipeId" element={<RequireAuth><Board /></RequireAuth>} />

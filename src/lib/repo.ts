@@ -1,6 +1,6 @@
 import { cleanValues } from './sanitize'
 import type {
-  AttachmentValue, Board, Card, CardEvent, FamilyMemberInput, Field, PdfTemplate, FieldInput, FieldValue, FormSettings, Phase, PhaseInput, Pipe, PipeSummary, PublicFormDef, TeamMember, Transition, LandingContent, LegalSlug, LegalVersion,
+  AttachmentValue, Board, Card, CardEvent, FamilyMemberInput, Field, PdfTemplate, FieldInput, FieldValue, FormSettings, Phase, PhaseInput, Pipe, PipeSummary, PublicFormDef, TeamMember, Transition, LandingContent, LegalSlug, LegalVersion, SiteVersion,
 } from './types'
 import { supabase, isSupabaseConfigured } from './supabase'
 import { demoRepo } from './demoRepo'
@@ -66,6 +66,9 @@ export interface Repo {
   /** Admin: every version, newest first */
   listLegalVersions(slug: LegalSlug): Promise<LegalVersion[]>
   saveLegalDoc(slug: LegalSlug, title: string, content: string, note?: string): Promise<number>
+  /** Admin: landing versions (newest first) and publishing a new one */
+  listSiteVersions(key: 'landing'): Promise<SiteVersion[]>
+  saveSiteContent(key: 'landing', data: LandingContent, note?: string): Promise<number>
   /** Adds a member to a family request (internal). */
   addFamilyMember(holder: Card, relation: string, title: string, values: Record<string, FieldValue>): Promise<Card>
 
@@ -309,6 +312,12 @@ const supabaseRepo: Repo = {
   },
   async saveLegalDoc(slug, title, content, note) {
     return check(await supabase!.rpc('save_legal_doc', { p_slug: slug, p_title: title, p_content: content, p_note: note ?? null })) as number
+  },
+  async listSiteVersions(key) {
+    return check(await supabase!.from('site_content_versions').select('key, version, data, note, created_by, created_at').eq('key', key).order('version', { ascending: false })) as SiteVersion[]
+  },
+  async saveSiteContent(key, data, note) {
+    return check(await supabase!.rpc('save_site_content', { p_key: key, p_data: data, p_note: note ?? null })) as number
   },
   async submitPublicForm(slug, values, honeypot, captchaToken, family, termsVersion) {
     const members = family?.members ?? []

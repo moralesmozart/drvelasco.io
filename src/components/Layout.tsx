@@ -1,4 +1,4 @@
-import { Bell, BellRing, Briefcase, ClipboardList, Scale, UserRound, FileCheck, HeartPulse, Inbox, LogOut, Plane, RotateCcw, Stethoscope, Users, type LucideIcon } from 'lucide-react'
+import { Bell, BellRing, Briefcase, ClipboardList, LayoutTemplate, Scale, UserRound, FileCheck, HeartPulse, Inbox, LogOut, Plane, RotateCcw, Stethoscope, Users, type LucideIcon } from 'lucide-react'
 import clsx from 'clsx'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -86,6 +86,7 @@ export function Header({ left }: { left?: ReactNode }) {
                 )}
                 items={[
                   { label: t('profile.title'), icon: <UserRound className="h-4 w-4" />, onClick: () => navigate('/profile') },
+                  { label: t('siteEdit.title'), icon: <LayoutTemplate className="h-4 w-4" />, onClick: () => navigate('/admin/site') },
                   { label: t('legal.title'), icon: <Scale className="h-4 w-4" />, onClick: () => navigate('/admin/legal') },
                   { label: t('auth.logout'), icon: <LogOut className="h-4 w-4" />, onClick: () => { void signOut() } },
                 ]}

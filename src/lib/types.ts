@@ -179,3 +179,13 @@ export interface LandingContent {
   cta_hint?: string
   es?: Partial<Omit<LandingContent, 'es' | 'brand' | 'form_slug' | 'whatsapp'>>
 }
+
+/** One published version of the landing texts */
+export interface SiteVersion {
+  key: 'landing'
+  version: number
+  data: LandingContent
+  note?: string | null
+  created_by?: string | null
+  created_at: string
+}

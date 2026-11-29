@@ -1,6 +1,6 @@
 import { cleanValues } from './sanitize'
 import type { Repo } from './repo'
-import type { LandingContent, LegalVersion } from './types'
+import type { LandingContent, LegalVersion, SiteVersion } from './types'
 import type { Board, Card, CardEvent, Field, FieldValue, PdfTemplate, Phase, Pipe, PublicFormDef, Transition } from './types'
 import { DEFAULT_PHASES } from './defaults'
 
@@ -17,6 +17,7 @@ interface DemoDB {
   events?: CardEvent[]
   templates?: PdfTemplate[]
   legal?: LegalVersion[]
+  site?: SiteVersion[]
 }
 
 const KEY = 'drvelasco-demo-v6'
@@ -210,7 +211,18 @@ export function resetDemo() {
 
 export const demoRepo: Repo = {
   async getSiteContent() {
-    return delay(DEMO_LANDING)
+    return delay(db.site?.length ? [...db.site].sort((a, b) => b.version - a.version)[0].data : DEMO_LANDING)
+  },
+  async listSiteVersions() {
+    db.site ??= [{ key: 'landing', version: 1, data: DEMO_LANDING, note: 'Versão inicial', created_at: now() }]
+    return delay([...db.site].sort((a, b) => b.version - a.version))
+  },
+  async saveSiteContent(key, data, note) {
+    db.site ??= [{ key: 'landing', version: 1, data: DEMO_LANDING, note: 'Versão inicial', created_at: now() }]
+    const version = Math.max(0, ...db.site.map((v) => v.version)) + 1
+    db.site.push({ key, version, data, note: note || null, created_by: 'demo', created_at: now() })
+    save()
+    return delay(version)
   },
   async getLegalDoc(slug) {
     db.legal ??= demoLegal()

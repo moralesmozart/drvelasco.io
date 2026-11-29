@@ -31,6 +31,19 @@ const ptBR = {
     any: 'Qualquer fase', count_one: '{{count}} destino', count_other: '{{count}} destinos',
     anyHint: 'Fase sem nenhum destino marcado = pode ir para qualquer fase. ← volta, → avança.', saved: 'Regras salvas', menu: 'Regras de movimento',
   },
+  siteEdit: {
+    title: 'Página inicial', history: 'Histórico', viewSite: 'Ver site', desktop: 'Computador', mobile: 'Celular',
+    esHint: 'Versão em espanhol: deixe em branco para usar o texto em português. A estrutura (blocos, passos, ícones) é editada na aba Português.',
+    secTop: 'Topo', secBlocks: 'Blocos de destaque', secMission: 'Frase central', secSteps: 'Como funciona', secCta: 'Chamada final', secLinks: 'Contato e formulário',
+    brand: 'Nome', tagline: 'Frase de destaque', cta: 'Texto do botão', ctaHint: 'Texto abaixo do botão final', ctaReuse: 'O título e a frase da chamada final usam o Nome e a Frase de destaque.',
+    stepsTitle: 'Título da seção', itemTitle: 'Título', itemText: 'Texto', addBlock: 'Adicionar bloco', addStep: 'Adicionar passo',
+    form: 'Formulário do botão', whatsapp: 'WhatsApp de contato', whatsappHint: 'Com código do país, só números', allLangs: 'igual em todos os idiomas',
+    up: 'Subir', down: 'Descer', note: 'O que mudou?', notePlaceholder: 'O que mudou? (opcional)', publish: 'Publicar alterações', discard: 'Descartar',
+    unsaved: 'Alterações não publicadas: o site ainda mostra a versão anterior.', upToDate: 'O site está igual a esta versão.',
+    published: 'Versão {{v}} publicada: o site já foi atualizado', brandRequired: 'Preencha o Nome.', noVersions: 'Nenhuma versão ainda.',
+    view: 'Ver', restore: 'Restaurar', viewingVersion: 'Vendo a versão {{v}} (histórico)', backToDraft: 'Voltar ao rascunho',
+    restored: 'Versão {{v}} carregada. Publique para colocá-la no ar.', restoredNote: 'Restaurada a versão {{v}}',
+  },
   site: {
     contact: 'Contato', terms: 'Termos e Condições', privacy: 'Política de Privacidade', howItWorks: 'Como funciona', cta: 'Ir ao formulário',
     step: 'Passo {{n}}', back: 'Voltar ao início', updated: 'Última atualização: {{date}}', version: 'Versão {{v}}',
@@ -217,6 +230,19 @@ const es: Dict = {
     any: 'Cualquier fase', count_one: '{{count}} destino', count_other: '{{count}} destinos',
     anyHint: 'Fase sin ningún destino marcado = puede ir a cualquier fase. ← vuelve, → avanza.', saved: 'Reglas guardadas', menu: 'Reglas de movimiento',
   },
+  siteEdit: {
+    title: 'Página de inicio', history: 'Historial', viewSite: 'Ver sitio', desktop: 'Ordenador', mobile: 'Móvil',
+    esHint: 'Versión en español: déjalo en blanco para usar el texto en portugués. La estructura (bloques, pasos, iconos) se edita en la pestaña Português.',
+    secTop: 'Inicio', secBlocks: 'Bloques destacados', secMission: 'Frase central', secSteps: 'Cómo funciona', secCta: 'Llamada final', secLinks: 'Contacto y formulario',
+    brand: 'Nombre', tagline: 'Frase destacada', cta: 'Texto del botón', ctaHint: 'Texto debajo del botón final', ctaReuse: 'El título y la frase de la llamada final usan el Nombre y la Frase destacada.',
+    stepsTitle: 'Título de la sección', itemTitle: 'Título', itemText: 'Texto', addBlock: 'Añadir bloque', addStep: 'Añadir paso',
+    form: 'Formulario del botón', whatsapp: 'WhatsApp de contacto', whatsappHint: 'Con código de país, solo números', allLangs: 'igual en todos los idiomas',
+    up: 'Subir', down: 'Bajar', note: '¿Qué cambió?', notePlaceholder: '¿Qué cambió? (opcional)', publish: 'Publicar cambios', discard: 'Descartar',
+    unsaved: 'Cambios sin publicar: el sitio aún muestra la versión anterior.', upToDate: 'El sitio está igual a esta versión.',
+    published: 'Versión {{v}} publicada: el sitio ya se actualizó', brandRequired: 'Completa el Nombre.', noVersions: 'Aún no hay versiones.',
+    view: 'Ver', restore: 'Restaurar', viewingVersion: 'Viendo la versión {{v}} (historial)', backToDraft: 'Volver al borrador',
+    restored: 'Versión {{v}} cargada. Publícala para ponerla en línea.', restoredNote: 'Restaurada la versión {{v}}',
+  },
   site: {
     contact: 'Contacto', terms: 'Términos y Condiciones', privacy: 'Política de Privacidad', howItWorks: 'Cómo funciona', cta: 'Ir al formulario',
     step: 'Paso {{n}}', back: 'Volver al inicio', updated: 'Última actualización: {{date}}', version: 'Versión {{v}}',
@@ -392,7 +418,8 @@ i18n.use(initReactI18next).init({
 })
 
 i18n.on('languageChanged', (lng) => {
-  try { localStorage.setItem('lang', lng) } catch { /* ignore */ }
+  // the editor's preview frame switches language freely without changing the person's own choice
+  if (window.self === window.top) { try { localStorage.setItem('lang', lng) } catch { /* ignore */ } }
   document.documentElement.lang = lng
 })
 

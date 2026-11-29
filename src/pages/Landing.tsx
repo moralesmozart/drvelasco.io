@@ -1,6 +1,6 @@
 import { motion, useReducedMotion, useScroll, useTransform, type MotionValue } from 'framer-motion'
 import {
-  ArrowRight, BadgeCheck, BookOpen, ClipboardPen, GraduationCap, Handshake, MousePointerClick, ShieldCheck, Sparkles,
+  ArrowRight, BadgeCheck, BookOpen, ClipboardPen, MousePointerClick, Sparkles,
   type LucideIcon,
 } from 'lucide-react'
 import { useRef, type MouseEvent } from 'react'
@@ -8,8 +8,8 @@ import { useTranslation } from 'react-i18next'
 import { BrandMark } from '../forms/BrandMark'
 import { FloatingIcons, FloatingIconsMobile, SiteFooter, SiteHeader, formHref, useLanding } from '../site/SiteChrome'
 import type { LandingContent } from '../lib/types'
+import { BLOCK_ICONS } from '../site/landing'
 
-const BLOCK_ICONS: Record<string, LucideIcon> = { shield: ShieldCheck, graduation: GraduationCap, handshake: Handshake }
 const BLOCK_TONES = [
   'from-emerald-400 to-care-600 shadow-emerald-500/30',
   'from-sky-400 to-indigo-600 shadow-indigo-500/30',
@@ -19,6 +19,11 @@ const STEP_ICONS: LucideIcon[] = [BookOpen, MousePointerClick, ClipboardPen, Bad
 
 export default function Landing() {
   const { content, loading } = useLanding()
+  return <LandingView content={content} loading={loading} />
+}
+
+/** The landing page itself, for any content (the live site, or the editor's preview) */
+export function LandingView({ content, loading = false }: { content: LandingContent | null; loading?: boolean }) {
   const c = content
   return (
     <div className="relative min-h-screen overflow-x-clip bg-[#f5faf8] text-slate-800">
