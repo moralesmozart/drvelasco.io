@@ -12,7 +12,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: 
       <div className="grid min-h-screen place-items-center bg-slate-50 p-6">
         <div className="max-w-sm rounded-2xl bg-white p-8 text-center shadow-lift">
           <p className="text-lg font-semibold text-slate-900">{i18n.t('common.error')}</p>
-          <button onClick={() => { window.location.hash = '#/'; window.location.reload() }} className="mt-4 rounded-full bg-brand-600 px-5 py-2 text-sm font-semibold text-white hover:bg-brand-700">
+          <button onClick={() => { window.location.hash = location.hash.startsWith('#/admin') || location.hash.startsWith('#/pipe') ? '#/admin' : '#/'; window.location.reload() }} className="mt-4 rounded-full bg-brand-600 px-5 py-2 text-sm font-semibold text-white hover:bg-brand-700">
             {i18n.t('common.reload')}
           </button>
         </div>

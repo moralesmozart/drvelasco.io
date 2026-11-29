@@ -12,7 +12,8 @@ interface AuthUser {
 interface AuthState {
   user: AuthUser | null
   loading: boolean
-  signIn(email: string, password: string): Promise<'ok' | 'invalid' | 'not_admin'>
+  /** Redirects to Google; access is decided on the server (no rules in the browser) */
+  signInWithGoogle(): Promise<void>
   enterDemo(): void
   updateName(name: string): Promise<void>
   updateAvatar(avatar: AvatarChoice): Promise<void>
@@ -35,9 +36,9 @@ function nameFromEmail(email: string) {
   return base.replace(/\b\w/g, (c) => c.toUpperCase())
 }
 
-async function checkAdmin(userId: string) {
-  const { data } = await supabase!.from('app_admins').select('user_id').eq('user_id', userId).maybeSingle()
-  return Boolean(data)
+async function checkAdmin() {
+  const { data, error } = await supabase!.rpc('is_admin')
+  return !error && data === true
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -50,8 +51,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoading(false)
       return
     }
-    const apply = async (session: { user: { id: string; email?: string; user_metadata?: { name?: string; avatar?: AvatarChoice } } } | null) => {
-      if (session && (await checkAdmin(session.user.id))) {
+    const apply = async (incoming: { user: { id: string; email?: string; user_metadata?: { name?: string; avatar?: AvatarChoice } } } | null) => {
+      let session = incoming
+      if (session && !(await checkAdmin())) {
+        // signed in with Google but not allowed: leave immediately, show a generic message
+        try { sessionStorage.setItem('login-error', 'denied') } catch { /* ignore */ }
+        await supabase!.auth.signOut()
+        session = null
+      }
+      if (session) {
         const email = session.user.email ?? ''
         setUser({ id: session.user.id, email, name: session.user.user_metadata?.name ?? nameFromEmail(email), avatar: session.user.user_metadata?.avatar })
       } else {
@@ -59,7 +67,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       setLoading(false)
     }
-    supabase!.auth.getSession().then(({ data }) => apply(data.session))
+    supabase!.auth.getSession().then(({ data }) => {
+      void apply(data.session)
+      // tidy the address bar after coming back from Google (?code=…&login=1)
+      const q = new URLSearchParams(location.search)
+      if (q.has('code') || q.has('login') || q.has('error')) history.replaceState(null, '', location.pathname + (location.hash || '#/login'))
+    })
     const { data: sub } = supabase!.auth.onAuthStateChange((_e, session) => { void apply(session) })
     return () => sub.subscription.unsubscribe()
   }, [])
@@ -78,15 +91,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value: AuthState = {
     user,
     loading,
-    async signIn(email, password) {
-      if (!supabase) return 'invalid'
-      const { data, error } = await supabase.auth.signInWithPassword({ email, password })
-      if (error || !data.user) return 'invalid'
-      if (!(await checkAdmin(data.user.id))) {
-        await supabase.auth.signOut()
-        return 'not_admin'
-      }
-      return 'ok'
+    async signInWithGoogle() {
+      if (!supabase) return
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo: `${location.origin}${location.pathname}?login=1`, queryParams: { prompt: 'select_account' } },
+      })
+      if (error) throw error
     },
     enterDemo() {
       try { sessionStorage.setItem('demo-session', '1') } catch { /* ignore */ }

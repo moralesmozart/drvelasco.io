@@ -47,7 +47,7 @@ export default function Profile() {
     <div className="min-h-screen bg-slate-50">
       <Header />
       <main className="mx-auto max-w-3xl space-y-6 px-4 py-8 sm:px-6">
-        <Link to="/" className="inline-flex items-center gap-1 text-sm font-medium text-slate-500 hover:text-slate-800">
+        <Link to="/admin" className="inline-flex items-center gap-1 text-sm font-medium text-slate-500 hover:text-slate-800">
           <ChevronLeft className="h-4 w-4" /> {t('common.back')}
         </Link>
 

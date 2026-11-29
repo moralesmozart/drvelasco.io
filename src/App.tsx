@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
@@ -8,16 +9,20 @@ import { ErrorBoundary } from './components/ErrorBoundary'
 import { AuthProvider, useAuth } from './lib/auth'
 import Board from './pages/Board'
 import FormBuilder from './pages/FormBuilder'
-import { lazy, Suspense } from 'react'
 const Templates = lazy(() => import('./pages/Templates'))
 const Reports = lazy(() => import('./pages/Reports'))
 const Importer = lazy(() => import('./pages/Importer'))
 import Home from './pages/Home'
 import Login from './pages/Login'
 import Profile from './pages/Profile'
+import Landing from './pages/Landing'
+const LegalPage = lazy(() => import('./pages/LegalPage'))
+const LegalEditor = lazy(() => import('./pages/LegalEditor'))
 import PublicForm from './pages/PublicForm'
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 10_000, refetchOnWindowFocus: true } } })
+
+const Loading = () => <div className="grid min-h-screen place-items-center"><Spinner /></div>
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth()
@@ -36,7 +41,11 @@ export default function App() {
           <Routes>
             <Route path="/login" element={<Login />} />
             <Route path="/f/:slug" element={<PublicForm />} />
-            <Route path="/" element={<RequireAuth><Home /></RequireAuth>} />
+            <Route path="/" element={<Landing />} />
+            <Route path="/termos" element={<Suspense fallback={<Loading />}><LegalPage slug="termos" /></Suspense>} />
+            <Route path="/privacidade" element={<Suspense fallback={<Loading />}><LegalPage slug="privacidade" /></Suspense>} />
+            <Route path="/admin" element={<RequireAuth><Home /></RequireAuth>} />
+            <Route path="/admin/legal" element={<RequireAuth><Suspense fallback={<Loading />}><LegalEditor /></Suspense></RequireAuth>} />
             <Route path="/profile" element={<RequireAuth><Profile /></RequireAuth>} />
             <Route path="/pipe/:pipeId" element={<RequireAuth><Board /></RequireAuth>} />
             <Route path="/pipe/:pipeId/form" element={<RequireAuth><FormBuilder /></RequireAuth>} />

@@ -74,6 +74,9 @@ export interface Card {
   family_of?: string | null
   /** Member: filha | filho | esposa | esposo | mae | pai | outro:<text>. Holder: 'contato' when only the contact person */
   relation?: string | null
+  /** Public form: version of the Terms accepted, and when */
+  terms_version?: number | null
+  terms_accepted_at?: string | null
 }
 
 export interface FamilyMemberInput {
@@ -147,4 +150,32 @@ export interface TeamMember {
   last_sign_in_at: string | null
   last_seen_at: string | null
   created_at: string
+}
+
+export type LegalSlug = 'termos' | 'privacidade'
+
+/** One saved version of a legal document (every save creates a new version). */
+export interface LegalVersion {
+  slug: LegalSlug
+  version: number
+  title: string
+  content: string
+  note?: string | null
+  created_by?: string | null
+  created_at: string
+}
+
+/** Public landing page texts (stored in the database, see site_content). */
+export interface LandingContent {
+  brand: string
+  tagline?: string
+  form_slug?: string
+  whatsapp?: string
+  blocks: Array<{ icon: string; title: string; text: string }>
+  mission?: string
+  steps_title?: string
+  steps: Array<{ title: string; text?: string }>
+  cta?: string
+  cta_hint?: string
+  es?: Partial<Omit<LandingContent, 'es' | 'brand' | 'form_slug' | 'whatsapp'>>
 }

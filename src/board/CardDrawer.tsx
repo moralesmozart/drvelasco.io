@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
-  AlertCircle, ArrowRight, Check, ChevronDown, ChevronRight, Clock, Download, FileText, Globe, History, Link2, Loader2, MoveRight, PenLine, Plus, Trash2, UserRound, Users, X,
+  AlertCircle, ArrowRight, BadgeCheck, Check, ChevronDown, ChevronRight, Clock, Download, FileText, Globe, History, Link2, Loader2, MoveRight, PenLine, Plus, Trash2, UserRound, Users, X,
 } from 'lucide-react'
 import clsx from 'clsx'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -304,6 +304,23 @@ export function CardDrawer({ board, card, onClose, onMoved, onDeleted, onOpenCar
             ))}
             {templates.data && templates.data.length === 0 && <p className="text-xs text-slate-400">{t('pdf.noTemplates')}</p>}
           </div>
+
+          {card.created_via === 'public_form' && (() => {
+            const src = card.terms_accepted_at ? card : holder
+            return (
+              <div className={clsx('mt-8 rounded-xl p-3 text-xs', src?.terms_accepted_at ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-500')}>
+                <p className="flex items-center gap-1.5 font-semibold">
+                  {src?.terms_accepted_at ? <BadgeCheck className="h-4 w-4" /> : <FileText className="h-4 w-4" />}
+                  {src?.terms_accepted_at ? t('legal.accepted') : t('legal.notAccepted')}
+                </p>
+                {src?.terms_accepted_at && (
+                  <a href={`#/admin/legal?doc=termos&v=${src.terms_version}`} className="mt-1 block underline-offset-2 hover:underline">
+                    {t('legal.acceptedOn', { v: src.terms_version, date: new Date(src.terms_accepted_at).toLocaleString(i18n.language, { dateStyle: 'short', timeStyle: 'short' }) })}
+                  </a>
+                )}
+              </div>
+            )
+          })()}
 
           <div className="mt-8 space-y-1 border-t border-slate-200 pt-4 text-xs text-slate-500">
             <p>{t('card.created')}: {new Date(card.created_at).toLocaleString(i18n.language)}</p>

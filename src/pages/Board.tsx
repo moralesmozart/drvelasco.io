@@ -214,7 +214,7 @@ export default function Board() {
       <Header
         left={
           <div className="flex min-w-0 items-center gap-2">
-            <Link to="/" className="grid h-8 w-8 place-items-center rounded-lg text-slate-500 hover:bg-slate-100" aria-label={t('common.back')}>
+            <Link to="/admin" className="grid h-8 w-8 place-items-center rounded-lg text-slate-500 hover:bg-slate-100" aria-label={t('common.back')}>
               <ChevronLeft className="h-5 w-5" />
             </Link>
             <PipeIcon name={data.pipe.icon} color={data.pipe.color} size="sm" />

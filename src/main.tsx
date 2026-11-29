@@ -11,6 +11,18 @@ if (shared && /^[\w-]{1,64}$/.test(shared)) {
   history.replaceState(null, '', `${location.pathname}#/f/${shared}`)
 }
 
+// Back from Google sign-in: show the login screen (it moves on to the admin area once the session is ready)
+{
+  const q = new URLSearchParams(location.search)
+  const h = new URLSearchParams(location.hash.replace(/^#/, ''))
+  if (q.has('error') || h.has('error')) {
+    try { sessionStorage.setItem('login-error', 'denied') } catch { /* ignore */ }
+    history.replaceState(null, '', `${location.pathname}#/login`)
+  } else if (q.has('login') && !location.hash.startsWith('#/')) {
+    history.replaceState(null, '', `${location.pathname}${location.search}#/login`)
+  }
+}
+
 // A note for whoever opens the browser console (and a warning against "paste this here" scams)
 if (import.meta.env.PROD) {
   const big = 'font: 600 56px/1.1 Georgia, "Times New Roman", serif; color: #2c6a5a; padding: 8px 0;'

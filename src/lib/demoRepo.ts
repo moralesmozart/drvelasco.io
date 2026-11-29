@@ -1,5 +1,6 @@
 import { cleanValues } from './sanitize'
 import type { Repo } from './repo'
+import type { LandingContent, LegalVersion } from './types'
 import type { Board, Card, CardEvent, Field, FieldValue, PdfTemplate, Phase, Pipe, PublicFormDef, Transition } from './types'
 import { DEFAULT_PHASES } from './defaults'
 
@@ -15,6 +16,7 @@ interface DemoDB {
   transitions: Transition[]
   events?: CardEvent[]
   templates?: PdfTemplate[]
+  legal?: LegalVersion[]
 }
 
 const KEY = 'drvelasco-demo-v6'
@@ -168,6 +170,33 @@ function save() {
   try { localStorage.setItem(KEY, JSON.stringify(db)) } catch { /* ignore */ }
   listeners.forEach((l) => l())
 }
+/** Generic sample texts for demo mode (the real ones live only in the database). */
+const DEMO_LANDING: LandingContent = {
+  brand: 'Clínica Exemplo',
+  tagline: 'Certificados médicos com atendimento humano, sem sair de casa.',
+  form_slug: 'demo1234',
+  whatsapp: '0000000000',
+  blocks: [
+    { icon: 'shield', title: 'Segurança', text: 'Seus dados ficam seguros e protegidos, com acesso restrito à equipe médica.' },
+    { icon: 'graduation', title: 'Especialista', text: 'Profissionais experientes, com formação de excelência.' },
+    { icon: 'handshake', title: 'Rede de confiança', text: 'Conexão com especialistas de confiança para orientar cada etapa.' },
+  ],
+  mission: 'Auxiliando de maneira humana, atendendo você e seus familiares com respeito, qualidade e agilidade.',
+  steps_title: 'Como funciona',
+  steps: [
+    { title: 'Conheça o processo', text: 'Entenda como funciona a avaliação.' },
+    { title: 'Acesse o formulário', text: 'Um formulário simples, para você e sua família.' },
+    { title: 'Preencha suas informações', text: 'Conte como está sua saúde e anexe exames, se tiver.' },
+    { title: 'Receba seu certificado', text: 'Após a avaliação médica, você recebe seu certificado.' },
+  ],
+  cta: 'Ir ao formulário',
+  cta_hint: 'Leva poucos minutos.',
+}
+const demoLegal = (): LegalVersion[] => [
+  { slug: 'termos', version: 1, title: 'Termos e Condições', created_at: now(), note: 'Exemplo', content: '## 1. Sobre o serviço\n\nTexto de exemplo do modo demo.\n\n## 2. Sem garantia\n\n- O envio do formulário **não garante** a emissão do certificado.\n- A avaliação é médica.' },
+  { slug: 'privacidade', version: 1, title: 'Política de Privacidade', created_at: now(), note: 'Exemplo', content: '## Seus dados\n\nTexto de exemplo do modo demo. **Não vendemos seus dados.**' },
+]
+
 const delay = <T,>(v: T) => new Promise<T>((r) => setTimeout(() => r(structuredClone(v)), 120))
 
 function logEvent(card_id: string, type: CardEvent['type'], payload: Record<string, unknown>) {
@@ -180,6 +209,24 @@ export function resetDemo() {
 }
 
 export const demoRepo: Repo = {
+  async getSiteContent() {
+    return delay(DEMO_LANDING)
+  },
+  async getLegalDoc(slug) {
+    db.legal ??= demoLegal()
+    return delay(db.legal.filter((d) => d.slug === slug).sort((a, b) => b.version - a.version)[0] ?? null)
+  },
+  async listLegalVersions(slug) {
+    db.legal ??= demoLegal()
+    return delay(db.legal.filter((d) => d.slug === slug).sort((a, b) => b.version - a.version))
+  },
+  async saveLegalDoc(slug, title, content, note) {
+    db.legal ??= demoLegal()
+    const version = Math.max(0, ...db.legal.filter((d) => d.slug === slug).map((d) => d.version)) + 1
+    db.legal.push({ slug, version, title, content, note: note || null, created_by: 'demo', created_at: now() })
+    save()
+    return delay(version)
+  },
   async listTeam() {
     let name = 'Demo'
     let avatar = null
@@ -411,7 +458,7 @@ export const demoRepo: Repo = {
     save()
     return delay(card)
   },
-  async submitPublicForm(slug, values, honeypot, _captcha, family) {
+  async submitPublicForm(slug, values, honeypot, _captcha, family, termsVersion) {
     if (honeypot) return
     const pipe = db.pipes.find((p) => p.form_slug === slug)
     if (!pipe) throw new Error('form_not_found')
@@ -424,6 +471,7 @@ export const demoRepo: Repo = {
     db.cards.push({
       id: uid(), pipe_id: pipe.id, phase_id: first.id, title, values, position: max + 1000,
       created_via: 'public_form', phase_entered_at: now(), created_at: now(), updated_at: now(),
+      terms_version: termsVersion ?? null, terms_accepted_at: termsVersion ? now() : null,
     })
     const holder = db.cards[db.cards.length - 1]
     logEvent(holder.id, 'created', { phase_id: first.id, via: 'public_form' })
@@ -436,6 +484,7 @@ export const demoRepo: Repo = {
           id: uid(), pipe_id: pipe.id, phase_id: first.id, title: String((titleField && vals[titleField.id]) || 'Novo card'), values: vals,
           position: holder.position + i + 1, created_via: 'public_form', phase_entered_at: now(), created_at: now(), updated_at: now(),
           family_of: holder.id, relation: m.relation,
+          terms_version: holder.terms_version, terms_accepted_at: holder.terms_accepted_at,
         }
         db.cards.push(card)
         logEvent(card.id, 'created', { phase_id: first.id, via: 'public_form' })

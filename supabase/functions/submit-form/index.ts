@@ -15,7 +15,7 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405)
 
-  const { slug, values, hp, token, family, holderNeeds } = await req.json().catch(() => ({}))
+  const { slug, values, hp, token, family, holderNeeds, termsVersion } = await req.json().catch(() => ({}))
   if (!slug || typeof values !== 'object' || !token) return json({ error: 'bad_request' }, 400)
 
   const form = new FormData()
@@ -28,7 +28,7 @@ Deno.serve(async (req) => {
 
   const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
   const { data, error } = await admin.rpc('submit_public_form', {
-    p_slug: slug, p_values: values, p_hp: hp ?? '', p_family: Array.isArray(family) ? family : [], p_holder_needs: holderNeeds !== false,
+    p_slug: slug, p_values: values, p_hp: hp ?? '', p_family: Array.isArray(family) ? family : [], p_holder_needs: holderNeeds !== false, p_terms_version: Number.isInteger(termsVersion) ? termsVersion : null,
   })
   if (error) return json({ error: error.message }, 400)
   return json({ id: data })

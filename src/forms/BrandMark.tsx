@@ -5,7 +5,8 @@ import { Heart } from 'lucide-react'
  * Animated serif wordmark: a short kicker between two lines, a heart, the name,
  * and a stethoscope tube that draws itself into place.
  */
-export function BrandMark({ kicker, name }: { kicker?: string; name: string }) {
+export function BrandMark({ kicker, name, size = 'md' }: { kicker?: string; name: string; size?: 'md' | 'xl' }) {
+  const xl = size === 'xl'
   const lines = name.includes('\n') ? name.split('\n') : name.trim().split(/\s+/).length <= 3 ? name.trim().split(/\s+/) : [name]
   const ink = '#1f3f44'
 
@@ -34,7 +35,7 @@ export function BrandMark({ kicker, name }: { kicker?: string; name: string }) {
         {lines.map((l, i) => (
           <motion.div
             key={i}
-            className="text-[46px] font-medium leading-[0.95] tracking-tight"
+            className={xl ? 'text-[64px] font-medium leading-[0.92] tracking-tight sm:text-[96px] lg:text-[120px]' : 'text-[46px] font-medium leading-[0.95] tracking-tight'}
             initial={{ opacity: 0, y: 10, filter: 'blur(4px)' }}
             animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
             transition={{ delay: 0.3 + i * 0.15, duration: 0.5 }}
@@ -44,7 +45,7 @@ export function BrandMark({ kicker, name }: { kicker?: string; name: string }) {
         ))}
       </div>
       {/* stethoscope tube + chest piece */}
-      <svg className="mx-auto -mt-1 block" width="90" height="44" viewBox="0 0 90 44" fill="none" aria-hidden>
+      <svg className={xl ? 'mx-auto -mt-1 block h-[58px] w-[118px] sm:h-[88px] sm:w-[180px]' : 'mx-auto -mt-1 block'} width="90" height="44" viewBox="0 0 90 44" fill="none" aria-hidden>
         <motion.path
           d="M50 0 C50 18 44 26 34 30"
           stroke={ink}

@@ -1,4 +1,4 @@
-import { Bell, BellRing, Briefcase, ClipboardList, UserRound, FileCheck, HeartPulse, Inbox, LogOut, Plane, RotateCcw, Stethoscope, Users, type LucideIcon } from 'lucide-react'
+import { Bell, BellRing, Briefcase, ClipboardList, Scale, UserRound, FileCheck, HeartPulse, Inbox, LogOut, Plane, RotateCcw, Stethoscope, Users, type LucideIcon } from 'lucide-react'
 import clsx from 'clsx'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -28,7 +28,7 @@ export function PipeIcon({ name, color, size = 'md' }: { name: string; color: st
 
 export function Logo({ light }: { light?: boolean }) {
   return (
-    <Link to="/" className={clsx('flex items-center gap-2.5 text-lg font-bold tracking-tight', light ? 'text-white' : 'text-slate-900')}>
+    <Link to="/admin" className={clsx('flex items-center gap-2.5 text-lg font-bold tracking-tight', light ? 'text-white' : 'text-slate-900')}>
       <span className={clsx('grid h-9 w-9 place-items-center rounded-xl', light ? 'bg-white text-care-700' : 'bg-care-700 text-white')}>
         <Stethoscope className="h-5 w-5" />
       </span>
@@ -86,6 +86,7 @@ export function Header({ left }: { left?: ReactNode }) {
                 )}
                 items={[
                   { label: t('profile.title'), icon: <UserRound className="h-4 w-4" />, onClick: () => navigate('/profile') },
+                  { label: t('legal.title'), icon: <Scale className="h-4 w-4" />, onClick: () => navigate('/admin/legal') },
                   { label: t('auth.logout'), icon: <LogOut className="h-4 w-4" />, onClick: () => { void signOut() } },
                 ]}
               />

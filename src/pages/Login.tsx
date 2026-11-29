@@ -1,25 +1,30 @@
 import { motion } from 'framer-motion'
 import {
-  Activity, CalendarCheck, ClipboardCheck, FileHeart, HeartPulse, Lock, Mail, Pill, ShieldCheck, Stethoscope, Syringe,
+  Activity, CalendarCheck, ClipboardCheck, FileHeart, HeartPulse, Pill, ShieldCheck, Stethoscope, Syringe,
   type LucideIcon,
 } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate } from 'react-router-dom'
-import { Button, Input, Label } from '../components/ui'
+import { Button, Spinner } from '../components/ui'
 import { LangSwitch, Logo } from '../components/Layout'
 import { useAuth } from '../lib/auth'
 import { isDemo } from '../lib/repo'
 
 export default function Login() {
   const { t } = useTranslation()
-  const { user, signIn, enterDemo } = useAuth()
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [error, setError] = useState<string | null>(null)
+  const { user, loading, signInWithGoogle, enterDemo } = useAuth()
   const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(() => {
+    try {
+      const e = sessionStorage.getItem('login-error')
+      sessionStorage.removeItem('login-error')
+      return e ? 'denied' : null
+    } catch { return null }
+  })
+  const returning = new URLSearchParams(location.search).has('login')
 
-  if (user) return <Navigate to="/" replace />
+  if (user) return <Navigate to="/admin" replace />
 
   return (
     <div className="grid min-h-screen bg-white lg:grid-cols-[1.15fr_1fr]">
@@ -58,52 +63,40 @@ export default function Login() {
           <span className="lg:hidden"><Logo /></span>
           <span className="ml-auto"><LangSwitch /></span>
         </div>
-        <motion.form
-          initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}
-          className="m-auto w-full max-w-sm"
-          onSubmit={async (e) => {
-            e.preventDefault()
-            setBusy(true); setError(null)
-            const res = await signIn(email, password)
-            setBusy(false)
-            if (res === 'invalid') setError(t('auth.invalid'))
-            if (res === 'not_admin') setError(t('auth.notAdmin'))
-          }}
-        >
+        <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="m-auto w-full max-w-sm">
           <span className="grid h-14 w-14 place-items-center rounded-2xl bg-care-100 text-care-700 shadow-sm">
             <Stethoscope className="h-7 w-7" />
           </span>
           <h2 className="mt-5 text-2xl font-bold tracking-tight text-slate-900">{t('auth.title')}</h2>
           <p className="mt-1.5 text-slate-500">{t('auth.subtitle')}</p>
 
-          <div className="mt-8 space-y-5">
+          <div className="mt-8 space-y-4">
             {isDemo ? (
               <Button type="button" className="h-12 w-full rounded-full text-base" onClick={enterDemo}>{t('auth.demoEnter')}</Button>
+            ) : (returning && loading) ? (
+              <p className="flex items-center justify-center gap-2 rounded-xl bg-white p-4 text-sm text-slate-500"><Spinner /> {t('auth.signingIn')}</p>
             ) : (
               <>
-                <div>
-                  <Label htmlFor="email">{t('auth.email')}</Label>
-                  <div className="relative">
-                    <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                    <Input id="email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} className="h-12 rounded-xl pl-10" />
-                  </div>
-                </div>
-                <div>
-                  <Label htmlFor="password">{t('auth.password')}</Label>
-                  <div className="relative">
-                    <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                    <Input id="password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} className="h-12 rounded-xl pl-10" />
-                  </div>
-                </div>
-                {error && <p role="alert" className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
-                <Button type="submit" className="h-12 w-full rounded-full text-base" loading={busy}>{t('auth.submit')}</Button>
+                {error && <p role="alert" className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">{t('auth.denied')}</p>}
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={async () => {
+                    setBusy(true); setError(null)
+                    try { await signInWithGoogle() } catch { setError('denied'); setBusy(false) }
+                  }}
+                  className="flex h-12 w-full items-center justify-center gap-3 rounded-full border border-slate-200 bg-white text-base font-semibold text-slate-800 shadow-sm transition hover:border-slate-300 hover:shadow-md disabled:opacity-60"
+                >
+                  {busy ? <Spinner /> : <span className="grid h-6 w-6 place-items-center rounded-full bg-slate-900 text-xs font-bold text-white">G</span>}
+                  {t('auth.google')}
+                </button>
               </>
             )}
           </div>
           <p className="mt-6 flex items-center justify-center gap-1.5 text-xs text-slate-400">
             <ShieldCheck className="h-3.5 w-3.5" /> {t('auth.secure')}
           </p>
-        </motion.form>
+        </motion.div>
       </section>
     </div>
   )

@@ -1,6 +1,6 @@
 import { cleanValues } from './sanitize'
 import type {
-  AttachmentValue, Board, Card, CardEvent, FamilyMemberInput, Field, PdfTemplate, FieldInput, FieldValue, FormSettings, Phase, PhaseInput, Pipe, PipeSummary, PublicFormDef, TeamMember, Transition,
+  AttachmentValue, Board, Card, CardEvent, FamilyMemberInput, Field, PdfTemplate, FieldInput, FieldValue, FormSettings, Phase, PhaseInput, Pipe, PipeSummary, PublicFormDef, TeamMember, Transition, LandingContent, LegalSlug, LegalVersion,
 } from './types'
 import { supabase, isSupabaseConfigured } from './supabase'
 import { demoRepo } from './demoRepo'
@@ -57,7 +57,15 @@ export interface Repo {
   submitPublicForm(
     slug: string, values: Record<string, FieldValue>, honeypot: string, captchaToken?: string,
     family?: { members: FamilyMemberInput[]; holderNeeds: boolean },
+    termsVersion?: number | null,
   ): Promise<void>
+
+  /** Public website */
+  getSiteContent(key: 'landing'): Promise<LandingContent | null>
+  getLegalDoc(slug: LegalSlug): Promise<LegalVersion | null>
+  /** Admin: every version, newest first */
+  listLegalVersions(slug: LegalSlug): Promise<LegalVersion[]>
+  saveLegalDoc(slug: LegalSlug, title: string, content: string, note?: string): Promise<number>
   /** Adds a member to a family request (internal). */
   addFamilyMember(holder: Card, relation: string, title: string, values: Record<string, FieldValue>): Promise<Card>
 
@@ -285,15 +293,32 @@ const supabaseRepo: Repo = {
     if (error) throw error
     return { path, name: file.name, size: file.size, mime: file.type }
   },
-  async submitPublicForm(slug, values, honeypot, captchaToken, family) {
+  async getSiteContent(key) {
+    const { data, error } = await supabase!.rpc('get_site_content', { p_key: key })
+    if (error) return null // not set up yet: the page falls back to generic texts
+    return (data as LandingContent | null) ?? null
+  },
+  async getLegalDoc(slug) {
+    const { data, error } = await supabase!.rpc('get_legal_doc', { p_slug: slug })
+    if (error || !data) return null
+    const d = data as LegalVersion & { updated_at: string }
+    return { ...d, created_at: d.updated_at }
+  },
+  async listLegalVersions(slug) {
+    return check(await supabase!.from('legal_docs').select('slug, version, title, content, note, created_by, created_at').eq('slug', slug).order('version', { ascending: false })) as LegalVersion[]
+  },
+  async saveLegalDoc(slug, title, content, note) {
+    return check(await supabase!.rpc('save_legal_doc', { p_slug: slug, p_title: title, p_content: content, p_note: note ?? null })) as number
+  },
+  async submitPublicForm(slug, values, honeypot, captchaToken, family, termsVersion) {
     const members = family?.members ?? []
     const holderNeeds = family?.holderNeeds ?? true
     if (captchaToken) {
-      const { error } = await supabase!.functions.invoke('submit-form', { body: { slug, values, hp: honeypot, token: captchaToken, family: members, holderNeeds } })
+      const { error } = await supabase!.functions.invoke('submit-form', { body: { slug, values, hp: honeypot, token: captchaToken, family: members, holderNeeds, termsVersion } })
       if (error) throw error
       return
     }
-    check(await supabase!.rpc('submit_public_form', { p_slug: slug, p_values: values, p_hp: honeypot, p_family: members, p_holder_needs: holderNeeds }))
+    check(await supabase!.rpc('submit_public_form', { p_slug: slug, p_values: values, p_hp: honeypot, p_family: members, p_holder_needs: holderNeeds, p_terms_version: termsVersion ?? null }))
   },
   async addFamilyMember(holder, relation, title, values) {
     return check(

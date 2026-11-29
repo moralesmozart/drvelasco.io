@@ -112,6 +112,8 @@ export function remapProject(file: ProjectFile, name: string) {
       values: Object.fromEntries(Object.entries(c.values ?? {}).map(([k, v]) => [fd(k), v as FieldValue])),
       family_of: c.family_of ? cardIds.get(c.family_of) ?? null : null,
       relation: c.relation ?? null,
+      terms_version: c.terms_version ?? null,
+      terms_accepted_at: c.terms_accepted_at ?? null,
     })),
     events: (file.events ?? []).filter((e) => cardIds.has(e.card_id)).map((e) => {
       const p = { ...(e.payload ?? {}) } as Record<string, unknown>

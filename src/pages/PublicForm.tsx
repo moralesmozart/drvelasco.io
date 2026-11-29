@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
+import clsx from 'clsx'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowLeftRight, CheckCircle2, FileQuestion, Send, User, Users } from 'lucide-react'
 import { FormHero } from '../forms/FormHero'
 import { useMemo, useState } from 'react'
-import { useTranslation } from 'react-i18next'
+import { Trans, useTranslation } from 'react-i18next'
 import { useParams } from 'react-router-dom'
 import { LangSwitch } from '../components/Layout'
 import { Button, Spinner } from '../components/ui'
@@ -27,6 +28,10 @@ export default function PublicForm() {
   const [values, setValues] = useState<Record<string, FieldValue>>({})
   const [touched, setTouched] = useState(false)
   const [hp, setHp] = useState('')
+  // Terms: required only once a version has been published
+  const terms = useQuery({ queryKey: ['legal', 'termos'], queryFn: () => repo.getLegalDoc('termos') })
+  const [accepted, setAccepted] = useState(false)
+  const [termsMsg, setTermsMsg] = useState<string | null>(null)
   const useCaptcha = !!TURNSTILE_KEY && !isDemo
   const [captcha, setCaptcha] = useState<string | null>(null)
   const [captchaReset, setCaptchaReset] = useState(0)
@@ -97,13 +102,26 @@ export default function PublicForm() {
         }),
       }
     }
+    if (terms.data && !accepted) {
+      setTermsMsg(t('legal.formRequired'))
+      document.getElementById('accept-terms')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      return
+    }
     if (useCaptcha && !captcha) { setCaptchaMissing(true); return }
     setState('sending')
     try {
-      await repo.submitPublicForm(slug, visibleValues(fields, values), hp, useCaptcha ? captcha ?? undefined : undefined, family)
+      await repo.submitPublicForm(slug, visibleValues(fields, values), hp, useCaptcha ? captcha ?? undefined : undefined, family, terms.data?.version ?? null)
       setState('sent')
       window.scrollTo({ top: 0, behavior: 'smooth' })
-    } catch {
+    } catch (err) {
+      if (String((err as { message?: string })?.message ?? err).includes('terms_required')) {
+        // the Terms changed while the form was open: show the new version and ask again
+        setAccepted(false)
+        setTermsMsg(t('legal.formOutdated'))
+        void terms.refetch()
+        setState('idle')
+        return
+      }
       setState('error')
       if (useCaptcha) setCaptchaReset((n) => n + 1)
     }
@@ -150,7 +168,7 @@ export default function PublicForm() {
   )
   const errorCount = Object.keys(errors).length
   const people = step === 'family' ? members.length + (holderNeeds ? 1 : 0) : 1
-  const reset = () => { setValues({}); setTouched(false); setHolderTried(false); setHolderOpen(false); setMembers([]); setFamilyMsg(null); setMode('choose'); setState('idle') }
+  const reset = () => { setAccepted(false); setTermsMsg(null); setValues({}); setTouched(false); setHolderTried(false); setHolderOpen(false); setMembers([]); setFamilyMsg(null); setMode('choose'); setState('idle') }
 
   return (
     <div className="min-h-screen px-4 py-6 sm:py-12" style={{ background: bg }}>
@@ -231,6 +249,30 @@ export default function PublicForm() {
                 <div className="space-y-3 border-t border-slate-100 pt-6">
                   {touched && errorCount > 0 && (
                     <p role="alert" className="text-sm text-rose-600">{t('forms.fixErrors', { count: errorCount })}</p>
+                  )}
+                  {terms.data && (
+                    <div id="accept-terms">
+                      <label className={clsx('flex cursor-pointer items-start gap-3 rounded-xl border p-3.5 text-sm transition', termsMsg && !accepted ? 'border-rose-300 bg-rose-50/50' : accepted ? 'border-care-300 bg-care-50/50' : 'border-slate-200 hover:border-slate-300')}>
+                        <input
+                          type="checkbox"
+                          required
+                          checked={accepted}
+                          onChange={(e) => { setAccepted(e.target.checked); if (e.target.checked) setTermsMsg(null) }}
+                          className="mt-0.5 h-5 w-5 shrink-0 cursor-pointer rounded border-slate-300 accent-[#2c6a5a]"
+                        />
+                        <span className="leading-relaxed text-slate-700">
+                          <Trans
+                            i18nKey="legal.formAccept"
+                            components={{
+                              terms: <a href="#/termos" target="_blank" rel="noopener" className="font-semibold text-brand-700 underline underline-offset-2" onClick={(e) => e.stopPropagation()} />,
+                              privacy: <a href="#/privacidade" target="_blank" rel="noopener" className="font-semibold text-brand-700 underline underline-offset-2" onClick={(e) => e.stopPropagation()} />,
+                            }}
+                          />
+                          <span className="text-rose-500"> *</span>
+                        </span>
+                      </label>
+                      {termsMsg && !accepted && <p role="alert" className="mt-1.5 text-sm text-rose-600">{termsMsg}</p>}
+                    </div>
                   )}
                   {useCaptcha && <Turnstile siteKey={TURNSTILE_KEY!} lang={i18n.language} onToken={(tk) => { setCaptcha(tk); if (tk) setCaptchaMissing(false) }} resetKey={captchaReset} />}
                   {captchaMissing && <p role="alert" className="text-sm text-rose-600">{t('forms.captcha')}</p>}
