@@ -1,4 +1,4 @@
-import { currencyOf } from '../lib/format'
+import { currencyOf, currencySymbol } from '../lib/format'
 import { useQuery } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
 import { CalendarDays, CheckCircle2, ChevronLeft, Clock, Filter, Inbox, Sparkles, Table2, BarChart3 } from 'lucide-react'
@@ -165,7 +165,7 @@ function ReportBody({ board: fullBoard, events: allEvents, f, setF, lang }: {
       const d = new Date(lo); d.setDate(1); d.setHours(0, 0, 0, 0)
       while (d.getTime() <= hi && buckets.length < 60) {
         const s0 = d.getTime(); d.setMonth(d.getMonth() + 1)
-        buckets.push({ label: new Date(s0).toLocaleDateString(lang, { month: 'short', year: '2-digit' }), from: s0, to: d.getTime(), value: 0 })
+        buckets.push({ label: `${new Date(s0).toLocaleDateString(lang, { month: 'short' }).replace('.', '')}/${String(new Date(s0).getFullYear()).slice(2)}`, from: s0, to: d.getTime(), value: 0 })
       }
     } else {
       const d = new Date(lo); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7))
@@ -208,6 +208,21 @@ function ReportBody({ board: fullBoard, events: allEvents, f, setF, lang }: {
     return parts.length ? parts.join(' + ') : new Intl.NumberFormat(lang).format(0)
   }
   const sub = `${basisLabel} · ${periodLabel}`
+
+  /* ── money over time: same cards, same buckets, one currency at a time ── */
+  const amountOf = (c: (typeof S)[number]) => (money ? Number(c.values[money.id]) || 0 : 0)
+  const curOf = (c: (typeof S)[number]) => (money?.type === 'currency' ? currencyOf(money, c.values) : '')
+  const totals: Record<string, number> = {}
+  for (const c of S) { const n = amountOf(c); if (n) totals[curOf(c)] = (totals[curOf(c)] ?? 0) + n }
+  const currencies = Object.keys(totals).sort((a, b) => totals[b] - totals[a])
+  const [pickedCur, setPickedCur] = useState<string | null>(null)
+  const cur = pickedCur !== null && currencies.includes(pickedCur) ? pickedCur : currencies[0] ?? ''
+  const fmtCur = (n: number, c = cur) => (c ? new Intl.NumberFormat(lang, { style: 'currency', currency: c, maximumFractionDigits: 0 }).format(n) : new Intl.NumberFormat(lang).format(n))
+  const moneySeries = series.map((bk) => {
+    let v = 0
+    for (const c of S) { const x = refDate.get(c.id)!; if (x >= bk.from && x < bk.to && curOf(c) === cur) v += amountOf(c) }
+    return { label: bk.label, from: bk.from, value: v, display: fmtCur(v) }
+  })
   const sel = 'h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-800 focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100'
 
   return (
@@ -294,6 +309,43 @@ function ReportBody({ board: fullBoard, events: allEvents, f, setF, lang }: {
             rows={breakdown.map((r) => ({ label: r.label, value: r.count, display: String(r.count) }))}
           >
             <HBars rows={breakdown.map((r) => ({ label: r.label, value: r.count, display: String(r.count) }))} />
+          </ChartCard>
+        )}
+        {money && (
+          <ChartCard
+            title={t(f.group === 'month' ? 'reports.sumPerMonth' : 'reports.sumPerWeek', { field: fieldText(money, lang).label })}
+            subtitle={sub}
+            controls={
+              <div className="flex items-center gap-2">
+                {currencies.length > 1 && (
+                  <div className="flex rounded-lg bg-slate-100 p-0.5 text-xs font-semibold">
+                    {currencies.map((c) => (
+                      <button key={c} onClick={() => setPickedCur(c)} aria-pressed={c === cur}
+                        className={clsx('h-7 rounded-md px-2.5 transition', c === cur ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800')}>
+                        {c ? currencySymbol(c, lang) : '#'}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <select value={moneyId} onChange={(e) => setMoneyId(e.target.value)} className="h-8 max-w-[160px] rounded-lg border border-slate-200 bg-white px-2 text-sm">
+                  {moneyFields.map((x) => <option key={x.id} value={x.id}>{fieldText(x, lang).label}</option>)}
+                </select>
+              </div>
+            }
+            rows={[
+              ...moneySeries.map((w) => ({ label: f.group === 'month' ? new Date(w.from).toLocaleDateString(lang, { month: 'long', year: 'numeric' }) : w.label, display: w.display })),
+              { label: t('reports.total'), display: fmtCur(totals[cur] ?? 0) },
+            ]}
+          >
+            <div className="mb-3 flex flex-wrap items-baseline gap-x-4 gap-y-1">
+              <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">{t('reports.total')}</span>
+              {currencies.length === 0
+                ? <span className="text-2xl font-bold tabular-nums text-slate-900">{fmtCur(0)}</span>
+                : currencies.map((c) => (
+                  <span key={c} className={clsx('text-2xl font-bold tabular-nums', c === cur ? 'text-slate-900' : 'text-slate-400')}>{fmtCur(totals[c], c)}</span>
+                ))}
+            </div>
+            <VBars rows={moneySeries} />
           </ChartCard>
         )}
         {choice && money && (
@@ -388,7 +440,9 @@ function HBars({ rows }: { rows: Array<{ label: string; value: number; display: 
 }
 
 /** Vertical bars for a time series with a hover tooltip. */
-function VBars({ rows }: { rows: Array<{ label: string; value: number }> }) {
+function VBars({ rows }: { rows: Array<{ label: string; value: number; display?: string }> }) {
+  const { i18n } = useTranslation()
+  const compact = (n: number) => new Intl.NumberFormat(i18n.language, { notation: 'compact', maximumFractionDigits: 1 }).format(n)
   const [hover, setHover] = useState<number | null>(null)
   const max = Math.max(1, ...rows.map((r) => r.value))
   const ticks = [...new Set([0, Math.round(max / 2), max])]
@@ -396,7 +450,7 @@ function VBars({ rows }: { rows: Array<{ label: string; value: number }> }) {
     <div className="relative">
       <div className="flex h-44 items-end gap-1.5 border-b border-slate-200 pl-6">
         <div className="pointer-events-none absolute left-0 top-0 h-44 w-5 text-[10px] tabular-nums text-slate-400">
-          {ticks.map((tk) => <span key={tk} className="absolute right-0 translate-y-1/2" style={{ bottom: `${(tk / max) * 100}%` }}>{tk}</span>)}
+          {ticks.map((tk) => <span key={tk} className="absolute right-0 translate-y-1/2" style={{ bottom: `${(tk / max) * 100}%` }}>{compact(tk)}</span>)}
         </div>
         {rows.map((r, i) => (
           <button
@@ -406,7 +460,7 @@ function VBars({ rows }: { rows: Array<{ label: string; value: number }> }) {
             onMouseLeave={() => setHover(null)}
             onFocus={() => setHover(i)}
             onBlur={() => setHover(null)}
-            aria-label={`${r.label}: ${r.value}`}
+            aria-label={`${r.label}: ${r.display ?? r.value}`}
             className="relative flex h-full flex-1 items-end justify-center focus:outline-none"
           >
             <motion.span
@@ -418,7 +472,7 @@ function VBars({ rows }: { rows: Array<{ label: string; value: number }> }) {
             />
             {hover === i && (
               <span className="absolute -top-9 z-10 whitespace-nowrap rounded-lg bg-slate-900 px-2 py-1 text-xs text-white shadow-lg">
-                {r.label}: <b>{r.value}</b>
+                {r.label}: <b>{r.display ?? r.value}</b>
               </span>
             )}
           </button>

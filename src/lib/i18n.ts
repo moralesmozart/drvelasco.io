@@ -140,7 +140,7 @@ const ptBR = {
     basisField: 'Campo de data', pMonth: 'Mês fechado…', lastMonth: 'mês passado', ongoing: 'em andamento', groupBy: 'Agrupar por', week: 'Semana', month: 'Mês',
     showing_zero: '0 cards · {{basis}} · {{period}}', showing_one: '{{count}} card · {{basis}} · {{period}}', showing_other: '{{count}} cards · {{basis}} · {{period}}',
     missing_one: '{{count}} card sem essa data fica de fora', missing_other: '{{count}} cards sem essa data ficam de fora',
-    inPeriod: 'Cards no período', stillOpen: 'Ainda em aberto', ofThese: 'Destes cards', perMonth: 'Cards por mês', perWeek: 'Cards por semana', currentPhase: 'fase atual',
+    inPeriod: 'Cards no período', stillOpen: 'Ainda em aberto', ofThese: 'Destes cards', perMonth: 'Cards por mês', perWeek: 'Cards por semana', sumPerMonth: 'Soma de {{field}} por mês', sumPerWeek: 'Soma de {{field}} por semana', total: 'Total', currentPhase: 'fase atual',
   },
   importer: {
     title: 'Importar cards', step1: 'Escolha o arquivo', step1Hint: 'Exporte os cards do sistema antigo em CSV ou Excel (.xlsx) e envie aqui.',
@@ -344,7 +344,7 @@ const es: Dict = {
     basisField: 'Campo de fecha', pMonth: 'Mes cerrado…', lastMonth: 'mes pasado', ongoing: 'en curso', groupBy: 'Agrupar por', week: 'Semana', month: 'Mes',
     showing_zero: '0 tarjetas · {{basis}} · {{period}}', showing_one: '{{count}} tarjeta · {{basis}} · {{period}}', showing_other: '{{count}} tarjetas · {{basis}} · {{period}}',
     missing_one: '{{count}} tarjeta sin esa fecha queda fuera', missing_other: '{{count}} tarjetas sin esa fecha quedan fuera',
-    inPeriod: 'Tarjetas en el período', stillOpen: 'Aún abiertas', ofThese: 'De estas tarjetas', perMonth: 'Tarjetas por mes', perWeek: 'Tarjetas por semana', currentPhase: 'fase actual',
+    inPeriod: 'Tarjetas en el período', stillOpen: 'Aún abiertas', ofThese: 'De estas tarjetas', perMonth: 'Tarjetas por mes', perWeek: 'Tarjetas por semana', sumPerMonth: 'Suma de {{field}} por mes', sumPerWeek: 'Suma de {{field}} por semana', total: 'Total', currentPhase: 'fase actual',
   },
   importer: {
     title: 'Importar tarjetas', step1: 'Elige el archivo', step1Hint: 'Exporta las tarjetas del sistema anterior en CSV o Excel (.xlsx) y súbelo aquí.',
