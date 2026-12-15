@@ -214,14 +214,17 @@ function ReportBody({ board: fullBoard, events: allEvents, f, setF, lang }: {
   const curOf = (c: (typeof S)[number]) => (money?.type === 'currency' ? currencyOf(money, c.values) : '')
   const totals: Record<string, number> = {}
   for (const c of S) { const n = amountOf(c); if (n) totals[curOf(c)] = (totals[curOf(c)] ?? 0) + n }
-  const currencies = Object.keys(totals).sort((a, b) => totals[b] - totals[a])
-  const [pickedCur, setPickedCur] = useState<string | null>(null)
-  const cur = pickedCur !== null && currencies.includes(pickedCur) ? pickedCur : currencies[0] ?? ''
-  const fmtCur = (n: number, c = cur) => (c ? new Intl.NumberFormat(lang, { style: 'currency', currency: c, maximumFractionDigits: 0 }).format(n) : new Intl.NumberFormat(lang).format(n))
-  const moneySeries = series.map((bk) => {
-    let v = 0
-    for (const c of S) { const x = refDate.get(c.id)!; if (x >= bk.from && x < bk.to && curOf(c) === cur) v += amountOf(c) }
-    return { label: bk.label, from: bk.from, value: v, display: fmtCur(v) }
+  // fixed order and colour per currency, so R$ is always green and € always blue
+  const CUR_ORDER = ['BRL', 'EUR', 'USD', '']
+  const currencies = Object.keys(totals).sort((a, b) => (CUR_ORDER.indexOf(a) + 9) % 9 - (CUR_ORDER.indexOf(b) + 9) % 9)
+  const fmtCur = (n: number, c: string) => (c ? new Intl.NumberFormat(lang, { style: 'currency', currency: c, maximumFractionDigits: 0 }).format(n) : new Intl.NumberFormat(lang).format(n))
+  const moneyBars = series.map((bk) => {
+    const sums = currencies.map((cu) => {
+      let v = 0
+      for (const c of S) { const x = refDate.get(c.id)!; if (x >= bk.from && x < bk.to && curOf(c) === cu) v += amountOf(c) }
+      return v
+    })
+    return { label: bk.label, from: bk.from, values: sums, displays: sums.map((v, i) => fmtCur(v, currencies[i])) }
   })
   const sel = 'h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-800 focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100'
 
@@ -316,36 +319,27 @@ function ReportBody({ board: fullBoard, events: allEvents, f, setF, lang }: {
             title={t(f.group === 'month' ? 'reports.sumPerMonth' : 'reports.sumPerWeek', { field: fieldText(money, lang).label })}
             subtitle={sub}
             controls={
-              <div className="flex items-center gap-2">
-                {currencies.length > 1 && (
-                  <div className="flex rounded-lg bg-slate-100 p-0.5 text-xs font-semibold">
-                    {currencies.map((c) => (
-                      <button key={c} onClick={() => setPickedCur(c)} aria-pressed={c === cur}
-                        className={clsx('h-7 rounded-md px-2.5 transition', c === cur ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800')}>
-                        {c ? currencySymbol(c, lang) : '#'}
-                      </button>
-                    ))}
-                  </div>
-                )}
-                <select value={moneyId} onChange={(e) => setMoneyId(e.target.value)} className="h-8 max-w-[160px] rounded-lg border border-slate-200 bg-white px-2 text-sm">
-                  {moneyFields.map((x) => <option key={x.id} value={x.id}>{fieldText(x, lang).label}</option>)}
-                </select>
-              </div>
+              <select value={moneyId} onChange={(e) => setMoneyId(e.target.value)} className="h-8 max-w-[160px] rounded-lg border border-slate-200 bg-white px-2 text-sm">
+                {moneyFields.map((x) => <option key={x.id} value={x.id}>{fieldText(x, lang).label}</option>)}
+              </select>
             }
             rows={[
-              ...moneySeries.map((w) => ({ label: f.group === 'month' ? new Date(w.from).toLocaleDateString(lang, { month: 'long', year: 'numeric' }) : w.label, display: w.display })),
-              { label: t('reports.total'), display: fmtCur(totals[cur] ?? 0) },
+              ...moneyBars.map((w) => ({ label: f.group === 'month' ? new Date(w.from).toLocaleDateString(lang, { month: 'long', year: 'numeric' }) : w.label, display: w.displays.join(' · ') || '—' })),
+              { label: t('reports.total'), display: currencies.map((c) => fmtCur(totals[c], c)).join(' · ') || '—' },
             ]}
           >
-            <div className="mb-3 flex flex-wrap items-baseline gap-x-4 gap-y-1">
+            <div className="mb-3 flex flex-wrap items-center gap-x-5 gap-y-1">
               <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">{t('reports.total')}</span>
               {currencies.length === 0
-                ? <span className="text-2xl font-bold tabular-nums text-slate-900">{fmtCur(0)}</span>
+                ? <span className="text-2xl font-bold tabular-nums text-slate-900">0</span>
                 : currencies.map((c) => (
-                  <span key={c} className={clsx('text-2xl font-bold tabular-nums', c === cur ? 'text-slate-900' : 'text-slate-400')}>{fmtCur(totals[c], c)}</span>
+                  <span key={c} className="flex items-center gap-2">
+                    <span className="h-3 w-3 rounded-sm" style={{ background: curColor(c) }} aria-hidden />
+                    <span className="text-2xl font-bold tabular-nums text-slate-900">{fmtCur(totals[c], c)}</span>
+                  </span>
                 ))}
             </div>
-            <VBars rows={moneySeries} />
+            <GroupedBars rows={moneyBars} colors={currencies.map(curColor)} names={currencies.map((c) => (c ? currencySymbol(c, lang) : '#'))} />
           </ChartCard>
         )}
         {choice && money && (
@@ -439,6 +433,63 @@ function HBars({ rows }: { rows: Array<{ label: string; value: number; display: 
   )
 }
 
+const CUR_COLORS: Record<string, string> = { BRL: '#2f8f6f', EUR: '#3b6fd8', USD: '#d08a1e' }
+const curColor = (c: string) => CUR_COLORS[c] ?? '#64748b'
+
+/** Side-by-side bars (one per currency) for each period, sharing one axis, with a hover tooltip. */
+function GroupedBars({ rows, colors, names }: { rows: Array<{ label: string; values: number[]; displays: string[] }>; colors: string[]; names: string[] }) {
+  const { i18n } = useTranslation()
+  const [hover, setHover] = useState<number | null>(null)
+  const max = Math.max(1, ...rows.flatMap((r) => r.values))
+  const ticks = [...new Set([0, Math.round(max / 2), max])]
+  const compact = (n: number) => new Intl.NumberFormat(i18n.language, { notation: 'compact', maximumFractionDigits: 1 }).format(n)
+  return (
+    <div className="relative">
+      <div className="flex h-44 items-end gap-2 border-b border-slate-200 pl-6">
+        <div className="pointer-events-none absolute left-0 top-0 h-44 w-5 text-[10px] tabular-nums text-slate-400">
+          {ticks.map((tk) => <span key={tk} className="absolute right-0 translate-y-1/2" style={{ bottom: `${(tk / max) * 100}%` }}>{compact(tk)}</span>)}
+        </div>
+        {rows.map((r, i) => (
+          <button
+            key={i}
+            type="button"
+            onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} onFocus={() => setHover(i)} onBlur={() => setHover(null)}
+            aria-label={`${r.label}: ${r.displays.join(', ')}`}
+            className={clsx('relative flex h-full flex-1 items-end justify-center gap-0.5 rounded-t focus:outline-none', hover === i && 'bg-slate-50')}
+          >
+            {r.values.map((v, k) => (
+              <motion.span
+                key={k}
+                className="w-full max-w-4 rounded-t"
+                style={{ background: colors[k], minHeight: v > 0 ? 3 : 0, opacity: hover === null || hover === i ? 1 : 0.55 }}
+                initial={{ height: 0 }}
+                animate={{ height: `${(v / max) * 100}%` }}
+                transition={{ duration: 0.5, delay: i * 0.03 }}
+              />
+            ))}
+            {hover === i && (
+              <span className="absolute -top-2 z-10 -translate-y-full whitespace-nowrap rounded-lg bg-slate-900 px-2.5 py-1.5 text-left text-xs text-white shadow-lg">
+                <span className="block font-semibold">{r.label}</span>
+                {r.displays.map((d, k) => (
+                  <span key={k} className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm" style={{ background: colors[k] }} />{d}</span>
+                ))}
+              </span>
+            )}
+          </button>
+        ))}
+      </div>
+      <div className="mt-1.5 flex gap-2 pl-6 text-[10px] text-slate-400">
+        {rows.map((r, i) => <span key={i} className="flex flex-1 justify-center overflow-visible whitespace-nowrap">{i % Math.max(1, Math.ceil(rows.length / 8)) === 0 ? r.label : ''}</span>)}
+      </div>
+      {names.length > 1 && (
+        <div className="mt-3 flex justify-center gap-4 text-xs text-slate-600">
+          {names.map((n, k) => <span key={k} className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm" style={{ background: colors[k] }} />{n}</span>)}
+        </div>
+      )}
+    </div>
+  )
+}
+
 /** Vertical bars for a time series with a hover tooltip. */
 function VBars({ rows }: { rows: Array<{ label: string; value: number; display?: string }> }) {
   const { i18n } = useTranslation()
@@ -479,7 +530,7 @@ function VBars({ rows }: { rows: Array<{ label: string; value: number; display?:
         ))}
       </div>
       <div className="mt-1.5 flex gap-1.5 pl-6 text-[10px] text-slate-400">
-        {rows.map((r, i) => <span key={i} className="flex-1 truncate text-center">{i % Math.max(1, Math.ceil(rows.length / 8)) === 0 ? r.label : ''}</span>)}
+        {rows.map((r, i) => <span key={i} className="flex flex-1 justify-center overflow-visible whitespace-nowrap">{i % Math.max(1, Math.ceil(rows.length / 8)) === 0 ? r.label : ''}</span>)}
       </div>
     </div>
   )
