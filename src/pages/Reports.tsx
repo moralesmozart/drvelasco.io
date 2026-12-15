@@ -1,11 +1,11 @@
 import { currencyOf } from '../lib/format'
 import { useQuery } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
-import { CheckCircle2, ChevronLeft, Clock, Inbox, Sparkles, Table2, BarChart3 } from 'lucide-react'
+import { CalendarDays, CheckCircle2, ChevronLeft, Clock, Filter, Inbox, Sparkles, Table2, BarChart3 } from 'lucide-react'
 import clsx from 'clsx'
 import { useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { Header, PipeIcon } from '../components/Layout'
 import { Spinner } from '../components/ui'
 import { fieldText, phaseLabel } from '../lib/localize'
@@ -13,14 +13,27 @@ import { repo } from '../lib/repo'
 import type { Board, CardEvent } from '../lib/types'
 
 const DAY = 86400000
-type Period = '30' | '90' | '365' | 'all'
+type Preset = '30' | '90' | '365' | 'all'
+type Group = 'week' | 'month'
+/** basis: 'created' | 'phase:<id>' (first time it entered that phase) | 'field:<id>' (a date field) */
+interface Filters { basis: string; period: string; group: Group }
+
+const monthKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+const monthStart = (key: string) => { const [y, m] = key.split('-').map(Number); return new Date(y, m - 1, 1) }
 
 export default function Reports() {
   const { pipeId = '' } = useParams()
   const { t, i18n } = useTranslation()
   const board = useQuery({ queryKey: ['board', pipeId], queryFn: () => repo.getBoard(pipeId) })
   const events = useQuery({ queryKey: ['pipe-events', pipeId], queryFn: () => repo.listPipeEvents(pipeId) })
-  const [period, setPeriod] = useState<Period>('90')
+  // filters live in the address, so a report can be bookmarked or shared
+  const [params, setParams] = useSearchParams()
+  const f: Filters = {
+    basis: params.get('basis') || 'created',
+    period: params.get('period') || '90',
+    group: params.get('group') === 'week' ? 'week' : 'month',
+  }
+  const setF = (patch: Partial<Filters>) => setParams({ ...f, ...patch } as unknown as Record<string, string>, { replace: true })
 
   if (board.isLoading || events.isLoading || !board.data) return <div className="grid min-h-screen place-items-center"><Spinner /></div>
   const b = board.data
@@ -41,92 +54,144 @@ export default function Reports() {
         }
       />
       <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
-        <div className="mb-6 flex flex-wrap items-center gap-2" role="group" aria-label={t('reports.period')}>
-          {(['30', '90', '365', 'all'] as Period[]).map((p) => (
-            <button
-              key={p}
-              onClick={() => setPeriod(p)}
-              className={clsx('rounded-full px-3.5 py-1.5 text-sm font-medium transition', period === p ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100')}
-            >
-              {t(`reports.p${p}`)}
-            </button>
-          ))}
-        </div>
-        <ReportBody board={b} events={events.data ?? []} period={period} lang={i18n.language} />
+        <ReportBody board={b} events={events.data ?? []} f={f} setF={setF} lang={i18n.language} />
       </main>
     </div>
   )
 }
 
-function ReportBody({ board: fullBoard, events: allEvents, period, lang }: { board: Board; events: CardEvent[]; period: Period; lang: string }) {
+function ReportBody({ board: fullBoard, events: allEvents, f, setF, lang }: {
+  board: Board; events: CardEvent[]; f: Filters; setF: (p: Partial<Filters>) => void; lang: string
+}) {
   const { t } = useTranslation()
   // A family request counts once (its holder); members ride along
-  const board = { ...fullBoard, cards: fullBoard.cards.filter((c) => !c.family_of) }
-  const holderIds = new Set(board.cards.map((c) => c.id))
-  const events = allEvents.filter((e) => holderIds.has(e.card_id))
+  const board = useMemo(() => ({ ...fullBoard, cards: fullBoard.cards.filter((c) => !c.family_of) }), [fullBoard])
+  const finals = useMemo(() => new Set(board.phases.filter((p) => p.is_final).map((p) => p.id)), [board])
+  const dateFields = board.fields.filter((x) => x.type === 'date')
+  const phasesSorted = [...board.phases].sort((a, b) => a.position - b.position)
+
+  const byCard = useMemo(() => {
+    const ids = new Set(board.cards.map((c) => c.id))
+    const m = new Map<string, CardEvent[]>()
+    for (const e of allEvents) if (ids.has(e.card_id)) (m.get(e.card_id) ?? m.set(e.card_id, []).get(e.card_id)!).push(e)
+    for (const list of m.values()) list.sort((a, b) => a.created_at.localeCompare(b.created_at))
+    return m
+  }, [board, allEvents])
+
+  /* ── the reference date of each card, for the chosen basis ── */
+  const refDate = useMemo(() => {
+    const out = new Map<string, number>()
+    for (const c of board.cards) {
+      let ms: number | null = null
+      if (f.basis === 'created') ms = new Date(c.created_at).getTime()
+      else if (f.basis.startsWith('phase:')) {
+        const ph = f.basis.slice(6)
+        const evs = byCard.get(c.id) ?? []
+        const hit = evs.find((e) => (e.type === 'moved' && String(e.payload.to) === ph) || (e.type === 'created' && String(e.payload.phase_id) === ph))
+        if (hit) ms = new Date(hit.created_at).getTime()
+        else if (!evs.length && c.phase_id === ph) ms = new Date(c.phase_entered_at).getTime()
+      } else if (f.basis.startsWith('field:')) {
+        const v = c.values[f.basis.slice(6)]
+        if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v)) { const [y, m, d] = v.slice(0, 10).split('-').map(Number); ms = new Date(y, m - 1, d).getTime() }
+      }
+      if (ms !== null && !Number.isNaN(ms)) out.set(c.id, ms)
+    }
+    return out
+  }, [board, byCard, f.basis])
+
+  /* ── period → [from, to) ── */
   const now = Date.now()
-  const since = period === 'all' ? 0 : now - Number(period) * DAY
-  const finals = new Set(board.phases.filter((p) => p.is_final).map((p) => p.id))
-  const inPeriod = board.cards.filter((c) => new Date(c.created_at).getTime() >= since)
+  const isMonth = f.period.startsWith('m:')
+  const [from, to] = isMonth
+    ? (() => { const s = monthStart(f.period.slice(2)); return [s.getTime(), new Date(s.getFullYear(), s.getMonth() + 1, 1).getTime()] })()
+    : f.period === 'all' ? [-Infinity, Infinity] : [now - Number(f.period) * DAY, now + 1]
 
+  const withDate = board.cards.filter((c) => refDate.has(c.id))
+  const S = withDate.filter((c) => { const x = refDate.get(c.id)!; return x >= from && x < to })
+  const missing = board.cards.length - withDate.length
+
+  /* ── months offered in the picker: the last 12 + any month that has data ── */
+  const months = useMemo(() => {
+    const set = new Set<string>()
+    const d = new Date(); d.setDate(1)
+    for (let i = 0; i < 12; i++) { set.add(monthKey(d)); d.setMonth(d.getMonth() - 1) }
+    for (const x of refDate.values()) set.add(monthKey(new Date(x)))
+    return [...set].sort().reverse()
+  }, [refDate])
+  const currentMonth = monthKey(new Date())
+  const lastMonth = (() => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return monthKey(d) })()
+  const monthLabel = (k: string) => monthStart(k).toLocaleDateString(lang, { month: 'long', year: 'numeric' })
+
+  const basisLabel = f.basis === 'created' ? t('reports.basisCreated')
+    : f.basis.startsWith('phase:') ? t('reports.basisPhaseX', { phase: (() => { const p = board.phases.find((x) => x.id === f.basis.slice(6)); return p ? phaseLabel(p, lang) : '—' })() })
+    : (() => { const x = board.fields.find((y) => y.id === f.basis.slice(6)); return x ? fieldText(x, lang).label : '—' })()
+  const periodLabel = isMonth ? monthLabel(f.period.slice(2)) + (f.period.slice(2) === currentMonth ? ` (${t('reports.ongoing')})` : '') : t(`reports.p${f.period}`)
+
+  /* ── stats for the cards in the period ── */
   const stats = useMemo(() => {
-    const byCard = new Map<string, CardEvent[]>()
-    for (const e of events) (byCard.get(e.card_id) ?? byCard.set(e.card_id, []).get(e.card_id)!).push(e)
-
-    // time spent in each phase (completed stays only) + time to completion
     const phaseDur = new Map<string, number[]>()
     const toDone: number[] = []
     let completed = 0
-    for (const c of board.cards) {
-      const moves = (byCard.get(c.id) ?? []).filter((e) => e.type === 'moved').sort((a, b) => a.created_at.localeCompare(b.created_at))
+    for (const c of S) {
+      const moves = (byCard.get(c.id) ?? []).filter((e) => e.type === 'moved')
       let at = new Date(c.created_at).getTime()
       let reachedFinal: number | null = null
       for (const m of moves) {
         const tm = new Date(m.created_at).getTime()
-        const from = String(m.payload.from)
-        if (tm >= since) (phaseDur.get(from) ?? phaseDur.set(from, []).get(from)!).push(tm - at)
+        const fromPh = String(m.payload.from)
+        ;(phaseDur.get(fromPh) ?? phaseDur.set(fromPh, []).get(fromPh)!).push(tm - at)
         at = tm
         if (finals.has(String(m.payload.to)) && reachedFinal === null) reachedFinal = tm
       }
-      if (reachedFinal !== null && reachedFinal >= since) {
-        completed++
-        toDone.push(reachedFinal - new Date(c.created_at).getTime())
-      }
+      if (finals.has(c.phase_id)) completed++
+      if (reachedFinal !== null) toDone.push(reachedFinal - new Date(c.created_at).getTime())
     }
     const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null)
     return { phaseDur, completed, avgDone: avg(toDone), avg }
-  }, [board, events, since]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [S, byCard, finals]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const open = board.cards.filter((c) => !finals.has(c.phase_id)).length
+  const open = S.filter((c) => !finals.has(c.phase_id)).length
   const days = (ms: number | null) => (ms === null ? '—' : new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(ms / DAY))
 
-  // weekly new requests (last 12 weeks, independent of the period filter)
-  const weeks = useMemo(() => {
-    const start = new Date(); start.setHours(0, 0, 0, 0); start.setDate(start.getDate() - ((start.getDay() + 6) % 7) - 7 * 11)
-    return Array.from({ length: 12 }, (_, i) => {
-      const from = start.getTime() + i * 7 * DAY
-      const to = from + 7 * DAY
-      return {
-        label: new Date(from).toLocaleDateString(lang, { day: '2-digit', month: '2-digit' }),
-        value: board.cards.filter((c) => { const x = new Date(c.created_at).getTime(); return x >= from && x < to }).length,
+  /* ── time series: one bar per week or month across the period ── */
+  const series = useMemo(() => {
+    const dates = S.map((c) => refDate.get(c.id)!)
+    let lo = Number.isFinite(from) ? from : Math.min(...dates, now)
+    let hi = Number.isFinite(to) ? Math.min(to - 1, Math.max(now, ...dates)) : Math.max(...dates, now)
+    if (isMonth) hi = to - 1
+    if (!dates.length && !Number.isFinite(from)) { lo = now - 365 * DAY; hi = now }
+    const buckets: Array<{ label: string; from: number; to: number; value: number }> = []
+    if (f.group === 'month') {
+      const d = new Date(lo); d.setDate(1); d.setHours(0, 0, 0, 0)
+      while (d.getTime() <= hi && buckets.length < 60) {
+        const s0 = d.getTime(); d.setMonth(d.getMonth() + 1)
+        buckets.push({ label: new Date(s0).toLocaleDateString(lang, { month: 'short', year: '2-digit' }), from: s0, to: d.getTime(), value: 0 })
       }
-    })
-  }, [board, lang])
+    } else {
+      const d = new Date(lo); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7))
+      while (d.getTime() <= hi && buckets.length < 104) {
+        const s0 = d.getTime(); d.setDate(d.getDate() + 7)
+        buckets.push({ label: new Date(s0).toLocaleDateString(lang, { day: '2-digit', month: '2-digit' }), from: s0, to: d.getTime(), value: 0 })
+      }
+    }
+    for (const x of dates) { const bk = buckets.find((k) => x >= k.from && x < k.to); if (bk) bk.value++ }
+    return buckets
+  }, [S, refDate, f.group, from, to, isMonth, lang]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const perPhase = board.phases.map((p) => ({ label: phaseLabel(p, lang), value: board.cards.filter((c) => c.phase_id === p.id).length }))
-  const phaseTimes = board.phases
+  const perPhase = phasesSorted.map((p) => ({ label: phaseLabel(p, lang), value: S.filter((c) => c.phase_id === p.id).length }))
+  const phaseTimes = phasesSorted
     .filter((p) => !p.is_final)
     .map((p) => { const a = stats.avg(stats.phaseDur.get(p.id) ?? []); return { label: phaseLabel(p, lang), value: a === null ? 0 : a / DAY, empty: a === null } })
 
   // breakdown by a choice field, and money by option
-  const choiceFields = board.fields.filter((f) => ['radio', 'select', 'checklist'].includes(f.type) && f.options.length)
-  const moneyFields = board.fields.filter((f) => f.type === 'currency' || f.type === 'number')
-  const [choiceId, setChoiceId] = useState<string>(() => choiceFields.find((f) => f.phase_id !== null)?.id ?? choiceFields[0]?.id ?? '')
-  const [moneyId, setMoneyId] = useState<string>(() => moneyFields.find((f) => f.type === 'currency')?.id ?? moneyFields[0]?.id ?? '')
-  const choice = board.fields.find((f) => f.id === choiceId)
-  const money = board.fields.find((f) => f.id === moneyId)
+  const choiceFields = board.fields.filter((x) => ['radio', 'select', 'checklist'].includes(x.type) && x.options.length)
+  const moneyFields = board.fields.filter((x) => x.type === 'currency' || x.type === 'number')
+  const [choiceId, setChoiceId] = useState<string>(() => choiceFields.find((x) => x.phase_id !== null)?.id ?? choiceFields[0]?.id ?? '')
+  const [moneyId, setMoneyId] = useState<string>(() => moneyFields.find((x) => x.type === 'currency')?.id ?? moneyFields[0]?.id ?? '')
+  const choice = board.fields.find((x) => x.id === choiceId)
+  const money = board.fields.find((x) => x.id === moneyId)
   const breakdown = choice ? choice.options.map((o) => {
-    const matching = inPeriod.filter((c) => { const v = c.values[choice.id]; return Array.isArray(v) ? (v as string[]).includes(o) : v === o })
+    const matching = S.filter((c) => { const v = c.values[choice.id]; return Array.isArray(v) ? (v as string[]).includes(o) : v === o })
     const byCur: Record<string, number> = {}
     let sum = 0
     if (money) for (const c of matching) {
@@ -142,33 +207,88 @@ function ReportBody({ board: fullBoard, events: allEvents, period, lang }: { boa
     const parts = Object.entries(byCur).map(([cur, n]) => cur ? new Intl.NumberFormat(lang, { style: 'currency', currency: cur }).format(n) : new Intl.NumberFormat(lang).format(n))
     return parts.length ? parts.join(' + ') : new Intl.NumberFormat(lang).format(0)
   }
+  const sub = `${basisLabel} · ${periodLabel}`
+  const sel = 'h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-800 focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100'
 
   return (
     <div className="space-y-6">
+      {/* ── filters: they drive every block below ── */}
+      <section className="rounded-2xl bg-white p-4 shadow-card ring-1 ring-slate-200/60">
+        <div className="grid gap-4 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1.3fr)_auto]">
+          <label className="block">
+            <span className="mb-1 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500"><CalendarDays className="h-3.5 w-3.5" /> {t('reports.basis')}</span>
+            <select value={f.basis} onChange={(e) => setF({ basis: e.target.value })} className={clsx(sel, 'w-full')}>
+              <option value="created">{t('reports.basisCreated')}</option>
+              <optgroup label={t('reports.basisPhase')}>
+                {phasesSorted.map((p) => <option key={p.id} value={`phase:${p.id}`}>{t('reports.basisPhaseX', { phase: phaseLabel(p, lang) })}</option>)}
+              </optgroup>
+              {dateFields.length > 0 && (
+                <optgroup label={t('reports.basisField')}>
+                  {dateFields.map((x) => <option key={x.id} value={`field:${x.id}`}>{fieldText(x, lang).label}</option>)}
+                </optgroup>
+              )}
+            </select>
+          </label>
+          <div>
+            <span className="mb-1 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500"><Filter className="h-3.5 w-3.5" /> {t('reports.period')}</span>
+            <div className="flex flex-wrap gap-2">
+              <select value={isMonth ? 'month' : f.period} onChange={(e) => setF({ period: e.target.value === 'month' ? `m:${lastMonth}` : e.target.value })} className={sel}>
+                {(['30', '90', '365', 'all'] as Preset[]).map((p) => <option key={p} value={p}>{t(`reports.p${p}`)}</option>)}
+                <option value="month">{t('reports.pMonth')}</option>
+              </select>
+              {isMonth && (
+                <select value={f.period.slice(2)} onChange={(e) => setF({ period: `m:${e.target.value}` })} className={clsx(sel, 'min-w-0 flex-1 capitalize')}>
+                  {months.map((k) => <option key={k} value={k}>{monthLabel(k)}{k === lastMonth ? ` · ${t('reports.lastMonth')}` : k === currentMonth ? ` · ${t('reports.ongoing')}` : ''}</option>)}
+                </select>
+              )}
+            </div>
+          </div>
+          <div>
+            <span className="mb-1 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500"><BarChart3 className="h-3.5 w-3.5" /> {t('reports.groupBy')}</span>
+            <div className="flex rounded-xl bg-slate-100 p-1">
+              {(['week', 'month'] as Group[]).map((g) => (
+                <button key={g} onClick={() => setF({ group: g })} aria-pressed={f.group === g}
+                  className={clsx('h-8 flex-1 rounded-lg px-4 text-sm font-medium transition', f.group === g ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800')}>
+                  {t(`reports.${g}`)}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+        <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+          <span>{t('reports.showing', { count: S.length, basis: basisLabel, period: periodLabel })}</span>
+          {missing > 0 && <span className="rounded-md bg-amber-50 px-1.5 py-0.5 text-amber-700">{t('reports.missing', { count: missing })}</span>}
+        </p>
+      </section>
+
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi icon={<Sparkles className="h-4 w-4" />} label={t('reports.newRequests')} value={String(inPeriod.length)} hint={t(`reports.p${period}`)} />
-        <Kpi icon={<Inbox className="h-4 w-4" />} label={t('reports.open')} value={String(open)} hint={t('reports.now')} />
-        <Kpi icon={<CheckCircle2 className="h-4 w-4" />} label={t('reports.completed')} value={String(stats.completed)} hint={t(`reports.p${period}`)} />
-        <Kpi icon={<Clock className="h-4 w-4" />} label={t('reports.avgToDone')} value={days(stats.avgDone)} unit={t('reports.days')} hint={t(`reports.p${period}`)} />
+        <Kpi icon={<Sparkles className="h-4 w-4" />} label={t('reports.inPeriod')} value={String(S.length)} hint={sub} />
+        <Kpi icon={<Inbox className="h-4 w-4" />} label={t('reports.stillOpen')} value={String(open)} hint={t('reports.ofThese')} />
+        <Kpi icon={<CheckCircle2 className="h-4 w-4" />} label={t('reports.completed')} value={String(stats.completed)} hint={t('reports.ofThese')} />
+        <Kpi icon={<Clock className="h-4 w-4" />} label={t('reports.avgToDone')} value={days(stats.avgDone)} unit={t('reports.days')} hint={t('reports.ofThese')} />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <ChartCard title={t('reports.weekly')} subtitle={t('reports.weeklyHint')} rows={weeks.map((w) => ({ label: w.label, value: w.value, display: String(w.value) }))}>
-          <VBars rows={weeks} />
+        <ChartCard
+          title={t(f.group === 'month' ? 'reports.perMonth' : 'reports.perWeek')}
+          subtitle={sub}
+          rows={series.map((w) => ({ label: f.group === 'month' ? new Date(w.from).toLocaleDateString(lang, { month: 'long', year: 'numeric' }) : w.label, value: w.value, display: String(w.value) }))}
+        >
+          <VBars rows={series} />
         </ChartCard>
-        <ChartCard title={t('reports.perPhase')} subtitle={t('reports.now')} rows={perPhase.map((r) => ({ ...r, display: String(r.value) }))}>
+        <ChartCard title={t('reports.perPhase')} subtitle={`${sub} · ${t('reports.currentPhase')}`} rows={perPhase.map((r) => ({ ...r, display: String(r.value) }))}>
           <HBars rows={perPhase.map((r) => ({ ...r, display: String(r.value) }))} />
         </ChartCard>
-        <ChartCard title={t('reports.timeInPhase')} subtitle={t('reports.timeInPhaseHint')} rows={phaseTimes.map((r) => ({ ...r, display: r.empty ? '—' : `${days(r.value * DAY)} ${t('reports.days')}` }))}>
+        <ChartCard title={t('reports.timeInPhase')} subtitle={`${t('reports.timeInPhaseHint')} · ${sub}`} rows={phaseTimes.map((r) => ({ ...r, display: r.empty ? '—' : `${days(r.value * DAY)} ${t('reports.days')}` }))}>
           <HBars rows={phaseTimes.map((r) => ({ ...r, display: r.empty ? '—' : `${days(r.value * DAY)} ${t('reports.days')}` }))} />
         </ChartCard>
         {choice && (
           <ChartCard
             title={t('reports.breakdown')}
-            subtitle={t(`reports.p${period}`)}
+            subtitle={sub}
             controls={
               <select value={choiceId} onChange={(e) => setChoiceId(e.target.value)} className="h-8 max-w-[220px] rounded-lg border border-slate-200 bg-white px-2 text-sm">
-                {choiceFields.map((f) => <option key={f.id} value={f.id}>{fieldText(f, lang).label}</option>)}
+                {choiceFields.map((x) => <option key={x.id} value={x.id}>{fieldText(x, lang).label}</option>)}
               </select>
             }
             rows={breakdown.map((r) => ({ label: r.label, value: r.count, display: String(r.count) }))}
@@ -179,10 +299,10 @@ function ReportBody({ board: fullBoard, events: allEvents, period, lang }: { boa
         {choice && money && (
           <ChartCard
             title={t('reports.sumBy', { field: fieldText(money, lang).label })}
-            subtitle={`${fieldText(choice, lang).label} · ${t(`reports.p${period}`)}`}
+            subtitle={`${fieldText(choice, lang).label} · ${sub}`}
             controls={
               <select value={moneyId} onChange={(e) => setMoneyId(e.target.value)} className="h-8 max-w-[220px] rounded-lg border border-slate-200 bg-white px-2 text-sm">
-                {moneyFields.map((f) => <option key={f.id} value={f.id}>{fieldText(f, lang).label}</option>)}
+                {moneyFields.map((x) => <option key={x.id} value={x.id}>{fieldText(x, lang).label}</option>)}
               </select>
             }
             rows={breakdown.map((r) => ({ label: r.label, value: r.sum, display: moneyFmt(r.byCur) }))}
@@ -271,12 +391,12 @@ function HBars({ rows }: { rows: Array<{ label: string; value: number; display: 
 function VBars({ rows }: { rows: Array<{ label: string; value: number }> }) {
   const [hover, setHover] = useState<number | null>(null)
   const max = Math.max(1, ...rows.map((r) => r.value))
-  const ticks = [0, Math.ceil(max / 2), max]
+  const ticks = [...new Set([0, Math.round(max / 2), max])]
   return (
     <div className="relative">
       <div className="flex h-44 items-end gap-1.5 border-b border-slate-200 pl-6">
-        <div className="pointer-events-none absolute inset-y-0 left-0 flex h-44 flex-col-reverse justify-between text-[10px] tabular-nums text-slate-400">
-          {ticks.map((tk) => <span key={tk}>{tk}</span>)}
+        <div className="pointer-events-none absolute left-0 top-0 h-44 w-5 text-[10px] tabular-nums text-slate-400">
+          {ticks.map((tk) => <span key={tk} className="absolute right-0 translate-y-1/2" style={{ bottom: `${(tk / max) * 100}%` }}>{tk}</span>)}
         </div>
         {rows.map((r, i) => (
           <button
@@ -305,7 +425,7 @@ function VBars({ rows }: { rows: Array<{ label: string; value: number }> }) {
         ))}
       </div>
       <div className="mt-1.5 flex gap-1.5 pl-6 text-[10px] text-slate-400">
-        {rows.map((r, i) => <span key={i} className="flex-1 truncate text-center">{i % 2 === 0 ? r.label : ''}</span>)}
+        {rows.map((r, i) => <span key={i} className="flex-1 truncate text-center">{i % Math.max(1, Math.ceil(rows.length / 8)) === 0 ? r.label : ''}</span>)}
       </div>
     </div>
   )

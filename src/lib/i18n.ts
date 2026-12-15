@@ -136,6 +136,11 @@ const ptBR = {
     newRequests: 'Novas solicitações', open: 'Em aberto', now: 'Agora', completed: 'Concluídas', avgToDone: 'Tempo médio até concluir', days: 'dias',
     weekly: 'Novas solicitações por semana', weeklyHint: 'Últimas 12 semanas', perPhase: 'Cards por fase', timeInPhase: 'Tempo médio em cada fase',
     timeInPhaseHint: 'Média de dias antes de sair da fase', breakdown: 'Distribuição por resposta', sumBy: 'Soma de {{field}}', table: 'Ver tabela', chart: 'Ver gráfico',
+    basis: 'Data de referência', basisCreated: 'Criação do card', basisPhase: 'Entrada em uma fase', basisPhaseX: 'Entrou em: {{phase}}',
+    basisField: 'Campo de data', pMonth: 'Mês fechado…', lastMonth: 'mês passado', ongoing: 'em andamento', groupBy: 'Agrupar por', week: 'Semana', month: 'Mês',
+    showing_zero: '0 cards · {{basis}} · {{period}}', showing_one: '{{count}} card · {{basis}} · {{period}}', showing_other: '{{count}} cards · {{basis}} · {{period}}',
+    missing_one: '{{count}} card sem essa data fica de fora', missing_other: '{{count}} cards sem essa data ficam de fora',
+    inPeriod: 'Cards no período', stillOpen: 'Ainda em aberto', ofThese: 'Destes cards', perMonth: 'Cards por mês', perWeek: 'Cards por semana', currentPhase: 'fase atual',
   },
   importer: {
     title: 'Importar cards', step1: 'Escolha o arquivo', step1Hint: 'Exporte os cards do sistema antigo em CSV ou Excel (.xlsx) e envie aqui.',
@@ -335,6 +340,11 @@ const es: Dict = {
     newRequests: 'Nuevas solicitudes', open: 'Abiertas', now: 'Ahora', completed: 'Completadas', avgToDone: 'Tiempo medio hasta completar', days: 'días',
     weekly: 'Nuevas solicitudes por semana', weeklyHint: 'Últimas 12 semanas', perPhase: 'Tarjetas por fase', timeInPhase: 'Tiempo medio en cada fase',
     timeInPhaseHint: 'Media de días antes de salir de la fase', breakdown: 'Distribución por respuesta', sumBy: 'Suma de {{field}}', table: 'Ver tabla', chart: 'Ver gráfico',
+    basis: 'Fecha de referencia', basisCreated: 'Creación de la tarjeta', basisPhase: 'Entrada en una fase', basisPhaseX: 'Entró en: {{phase}}',
+    basisField: 'Campo de fecha', pMonth: 'Mes cerrado…', lastMonth: 'mes pasado', ongoing: 'en curso', groupBy: 'Agrupar por', week: 'Semana', month: 'Mes',
+    showing_zero: '0 tarjetas · {{basis}} · {{period}}', showing_one: '{{count}} tarjeta · {{basis}} · {{period}}', showing_other: '{{count}} tarjetas · {{basis}} · {{period}}',
+    missing_one: '{{count}} tarjeta sin esa fecha queda fuera', missing_other: '{{count}} tarjetas sin esa fecha quedan fuera',
+    inPeriod: 'Tarjetas en el período', stillOpen: 'Aún abiertas', ofThese: 'De estas tarjetas', perMonth: 'Tarjetas por mes', perWeek: 'Tarjetas por semana', currentPhase: 'fase actual',
   },
   importer: {
     title: 'Importar tarjetas', step1: 'Elige el archivo', step1Hint: 'Exporta las tarjetas del sistema anterior en CSV o Excel (.xlsx) y súbelo aquí.',

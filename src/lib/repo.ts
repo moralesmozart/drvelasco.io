@@ -84,6 +84,16 @@ function check<T>(res: { data: T; error: unknown }): T {
   return res.data
 }
 
+/** All cards of a pipe, in pages (the API returns at most 1000 rows per request). */
+async function fetchAllCards(pipeId: string): Promise<Card[]> {
+  const all: Card[] = []
+  for (let from = 0; ; from += 1000) {
+    const rows = check(await supabase!.from('cards').select('*').eq('pipe_id', pipeId).order('position').order('id').range(from, from + 999)) as Card[]
+    all.push(...rows)
+    if (rows.length < 1000) return all
+  }
+}
+
 const supabaseRepo: Repo = {
   async listTeam() {
     return check(await supabase!.rpc('list_team')) as TeamMember[]
@@ -117,7 +127,7 @@ const supabaseRepo: Repo = {
       supabase!.from('pipes').select('*').eq('id', pipeId).single(),
       supabase!.from('phases').select('*').eq('pipe_id', pipeId).order('position'),
       supabase!.from('fields').select('*').eq('pipe_id', pipeId).order('position'),
-      supabase!.from('cards').select('*').eq('pipe_id', pipeId).order('position'),
+      fetchAllCards(pipeId),
     ])
     const phaseRows = check(phases) as Phase[]
     const transitions = phaseRows.length
@@ -132,7 +142,7 @@ const supabaseRepo: Repo = {
       pipe: check(pipe) as Pipe,
       phases: phaseRows,
       fields: check(fields) as Board['fields'],
-      cards: (check(cards) as Card[]).map((c) => ({ ...c, values: cleanValues(c.values) })),
+      cards: cards.map((c) => ({ ...c, values: cleanValues(c.values) })),
       transitions: transitions as Board['transitions'],
     }
   },
@@ -203,10 +213,17 @@ const supabaseRepo: Repo = {
   },
 
   async listPipeEvents(pipeId) {
-    const rows = check(
-      await supabase!.from('card_events').select('*, cards!inner(pipe_id)').eq('cards.pipe_id', pipeId).order('created_at').limit(10000),
-    ) as Array<CardEvent & { cards?: unknown }>
-    return rows.map(({ cards: _c, ...e }) => { void _c; return e })
+    // page through: the API returns at most 1000 rows per request
+    const all: CardEvent[] = []
+    for (let from = 0; ; from += 1000) {
+      const rows = check(
+        await supabase!.from('card_events').select('*, cards!inner(pipe_id)').eq('cards.pipe_id', pipeId)
+          .order('created_at').order('id').range(from, from + 999),
+      ) as Array<CardEvent & { cards?: unknown }>
+      all.push(...rows.map(({ cards: _c, ...e }) => { void _c; return e }))
+      if (rows.length < 1000 || all.length >= 200000) break
+    }
+    return all
   },
   async importCards(pipeId, cards) {
     let n = 0
